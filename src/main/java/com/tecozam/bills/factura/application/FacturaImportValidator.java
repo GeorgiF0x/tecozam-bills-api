@@ -168,7 +168,8 @@ public class FacturaImportValidator {
         // y se usa la que mas se acerque al importe real — evita avisos
         // falsos en ambos casos sin necesitar que el parser declare de donde
         // viene la factura.
-        if (op.getImporteTotal() != null && op.getCantidad() != null && precio != null
+        boolean anulacion = esAnulacionDeUnCargo(tr, op);
+        if (!anulacion && op.getImporteTotal() != null && op.getCantidad() != null && precio != null
                 && op.getCantidad().signum() > 0 && precio.signum() > 0) {
             BigDecimal base = op.getCantidad().multiply(precio);
             BigDecimal calculado = mejorCandidatoConDescuento(base, op.getDtoTotal(), op.getImporteTotal());
@@ -184,7 +185,7 @@ public class FacturaImportValidator {
 
         // 4. Importe negativo fuera de un concepto de descuento — posible
         // signo mal interpretado.
-        if (op.getImporteTotal() != null && op.getImporteTotal().signum() < 0
+        if (!anulacion && op.getImporteTotal() != null && op.getImporteTotal().signum() < 0
                 && !ConceptoUnificado.DESCUENTO.name().equals(op.getConceptoUnificado())) {
             avisos.add(String.format(Locale.ROOT,
                     "%s: importe negativo (%.2f€) en un concepto que no es descuento.",
@@ -206,6 +207,20 @@ public class FacturaImportValidator {
                         ref, fechaOp, desde, hasta));
             }
         }
+    }
+
+    /**
+     * Repsol incluye en la factura las anulaciones de un cargo: los mismos
+     * litros con el importe en negativo (factura real A260737025). Son datos
+     * correctos, no un signo mal leido, siempre que el cargo anulado (mismo
+     * importe en positivo) este en la misma tarjeta.
+     */
+    private boolean esAnulacionDeUnCargo(TarjetaResumen tr, Operacion op) {
+        BigDecimal importe = op.getImporteTotal();
+        if (importe == null || importe.signum() >= 0) return false;
+        BigDecimal cargo = importe.negate();
+        return tr.getOperaciones().stream()
+                .anyMatch(o -> o.getImporteTotal() != null && o.getImporteTotal().compareTo(cargo) == 0);
     }
 
     /**

@@ -180,6 +180,42 @@ class FacturaImportValidatorTest {
     }
 
     @Test
+    void anulacionDeUnCargoDeLaMismaTarjeta_noGeneraAvisos_replicaFacturaRealA260737025() {
+        // Repsol incluye en la factura las anulaciones: cargo, anulacion
+        // (mismos litros, importe en negativo) y, a veces, el cargo bueno.
+        // Tarjeta ...3556, 12/07/2026.
+        Factura factura = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        TarjetaResumen tr = tarjetaResumen(factura, "7078833651673556");
+        tr.getOperaciones().add(operacion(tr, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 6), ConceptoUnificado.DIESEL, "32.94", "1.609", "53.00"));
+        tr.getOperaciones().add(operacion(tr, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 7), ConceptoUnificado.DIESEL, "32.94", "1.609", "-53.00"));
+        tr.getOperaciones().add(operacion(tr, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 8), ConceptoUnificado.DIESEL, "32.94", "1.609", "53.00"));
+
+        List<String> avisos = validator.validar(factura);
+
+        assertThat(avisos).noneMatch(a -> a.contains("importe negativo") || a.contains("no cuadra con cantidad"));
+    }
+
+    @Test
+    void importeNegativoSinCargoQueAnularEnLaMismaTarjeta_sigueGenerandoAvisos() {
+        // El cargo de 53,00 esta en OTRA tarjeta: no es una anulacion de esta.
+        Factura factura = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        TarjetaResumen otra = tarjetaResumen(factura, "1111");
+        otra.getOperaciones().add(operacion(otra, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 6), ConceptoUnificado.DIESEL, "32.94", "1.609", "53.00"));
+        TarjetaResumen tr = tarjetaResumen(factura, "2222");
+        tr.getOperaciones().add(operacion(tr, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 7), ConceptoUnificado.DIESEL, "32.94", "1.609", "-53.00"));
+
+        List<String> avisos = validator.validar(factura);
+
+        assertThat(avisos).anyMatch(a -> a.contains("importe negativo"));
+        assertThat(avisos).anyMatch(a -> a.contains("no cuadra con cantidad"));
+    }
+
+    @Test
     void totalFacturaCuadraConSumaDeOperaciones_noGeneraAviso() {
         Factura factura = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
         factura.setTotalFactura(new BigDecimal("74.00"));
