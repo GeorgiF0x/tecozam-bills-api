@@ -77,6 +77,42 @@ class TicketServiceCotejoExclusividadIT {
         assertThat(ticketRepository.findByOperacionCotejadaIdActivos(operacion.getId())).hasSize(1);
     }
 
+    @Test
+    @DisplayName("con un cargo anulado y el cargo bueno del mismo importe, el ticket se coteja con el bueno (factura real A260737025) — antes quedaba MULTIPLE")
+    void cargoAnuladoNoCompiteConElCargoBueno() {
+        LocalDateTime fecha = LocalDateTime.of(2031, 4, 12, 12, 6);
+        String numero = "70801198" + String.format("%010d", System.nanoTime() % 10_000_000_000L);
+
+        Proveedor proveedor = proveedorRepository.save(Proveedor.builder()
+                .codigo("TEST-ANUL-" + System.nanoTime()).nombre("Proveedor test anulaciones").activo(true).build());
+        Tarjeta tarjeta = tarjetaRepository.save(Tarjeta.builder()
+                .numeroTarjeta(numero).alias("TARJETA TEST ANULACIONES").proveedor(proveedor).build());
+        Factura factura = facturaRepository.save(Factura.builder()
+                .proveedor(proveedor).numFactura("TEST-ANUL").build());
+        TarjetaResumen resumen = tarjetaResumenRepository.save(TarjetaResumen.builder()
+                .factura(factura).numTarjeta(numero).tarjeta(tarjeta).build());
+        operacionRepository.save(operacion(resumen, factura, fecha, "40.00"));
+        operacionRepository.save(operacion(resumen, factura, fecha.plusMinutes(1), "-40.00"));
+        Operacion bueno = operacionRepository.save(operacion(resumen, factura, fecha.plusMinutes(2), "40.00"));
+
+        Ticket ticket = ticketRepository.save(ticket("PENDIENTE", tarjeta, fecha.plusMinutes(2)));
+
+        ticketService.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(bueno);
+    }
+
+    private Operacion operacion(TarjetaResumen resumen, Factura factura, LocalDateTime fecha, String importe) {
+        return Operacion.builder()
+                .tarjetaResumen(resumen).factura(factura)
+                .establecimiento("ESTACION TEST ANULACIONES")
+                .conceptoUnificado("DIESEL")
+                .fechaHora(fecha)
+                .importeTotal(new BigDecimal(importe)).cantidad(new BigDecimal("20.00"))
+                .build();
+    }
+
     private Ticket ticket(String estado, Tarjeta tarjeta, LocalDateTime fechaHora) {
         return Ticket.builder()
                 .origen("MANUAL")

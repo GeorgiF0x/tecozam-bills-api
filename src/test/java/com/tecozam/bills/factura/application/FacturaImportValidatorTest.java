@@ -216,6 +216,21 @@ class FacturaImportValidatorTest {
     }
 
     @Test
+    void importeNegativoConCargoDelMismoImportePeroOtrosLitros_sigueGenerandoAviso() {
+        // Mismo importe por casualidad, pero no es el mismo repostaje: no es su anulacion
+        Factura factura = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        TarjetaResumen tr = tarjetaResumen(factura, "7078833651673556");
+        tr.getOperaciones().add(operacion(tr, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 6), ConceptoUnificado.DIESEL, "30.00", "1.767", "53.00"));
+        tr.getOperaciones().add(operacion(tr, factura,
+                LocalDateTime.of(2026, 7, 12, 12, 7), ConceptoUnificado.DIESEL, "32.94", "1.609", "-53.00"));
+
+        List<String> avisos = validator.validar(factura);
+
+        assertThat(avisos).anyMatch(a -> a.contains("importe negativo"));
+    }
+
+    @Test
     void totalFacturaCuadraConSumaDeOperaciones_noGeneraAviso() {
         Factura factura = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
         factura.setTotalFactura(new BigDecimal("74.00"));

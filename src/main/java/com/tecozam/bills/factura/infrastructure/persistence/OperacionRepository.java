@@ -46,6 +46,12 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
     List<Operacion> findByFacturaId(@Param("facturaId") Long facturaId);
 
     /**
+     * Todas las operaciones de una tarjeta en una factura (para emparejar
+     * anulaciones en el cotejo). Filtra tambien por factura para usar su indice.
+     */
+    List<Operacion> findByFacturaIdAndTarjetaResumenId(Long facturaId, Long tarjetaResumenId);
+
+    /**
      * Candidatas para cotejo por los ultimos 4 digitos de la tarjeta. Se usa
      * cuando el ticket no tiene una {@code Tarjeta} formal vinculada (tickets
      * manuales/OCR legacy sin tarjetaId) y como fallback de

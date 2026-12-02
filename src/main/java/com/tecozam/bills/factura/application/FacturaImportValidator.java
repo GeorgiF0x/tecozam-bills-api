@@ -1,5 +1,6 @@
 package com.tecozam.bills.factura.application;
 
+import com.tecozam.bills.factura.domain.Anulaciones;
 import com.tecozam.bills.factura.domain.Factura;
 import com.tecozam.bills.factura.domain.Operacion;
 import com.tecozam.bills.factura.domain.TarjetaResumen;
@@ -49,8 +50,11 @@ public class FacturaImportValidator {
         List<String> avisos = new ArrayList<>();
 
         for (TarjetaResumen tr : factura.getTarjetaResumenes()) {
+            Set<Operacion> pares = Anulaciones.emparejadas(tr.getOperaciones());
             for (Operacion op : tr.getOperaciones()) {
-                validarOperacion(factura, tr, op, avisos);
+                // Solo la anulacion (el negativo); el cargo anulado se valida como cualquier cargo
+                boolean anulacion = pares.contains(op) && op.getImporteTotal().signum() < 0;
+                validarOperacion(factura, tr, op, anulacion, avisos);
             }
         }
 
@@ -108,7 +112,8 @@ public class FacturaImportValidator {
         }
     }
 
-    private void validarOperacion(Factura factura, TarjetaResumen tr, Operacion op, List<String> avisos) {
+    private void validarOperacion(Factura factura, TarjetaResumen tr, Operacion op, boolean anulacion,
+            List<String> avisos) {
         String ref = referencia(tr, op);
         boolean esCombustible = op.getConceptoUnificado() != null
                 && CONCEPTOS_COMBUSTIBLE.contains(op.getConceptoUnificado());
@@ -168,7 +173,7 @@ public class FacturaImportValidator {
         // y se usa la que mas se acerque al importe real — evita avisos
         // falsos en ambos casos sin necesitar que el parser declare de donde
         // viene la factura.
-        boolean anulacion = esAnulacionDeUnCargo(tr, op);
+        // Anulacion de un cargo (ver Anulaciones): datos correctos, no un signo mal leido
         if (!anulacion && op.getImporteTotal() != null && op.getCantidad() != null && precio != null
                 && op.getCantidad().signum() > 0 && precio.signum() > 0) {
             BigDecimal base = op.getCantidad().multiply(precio);
@@ -207,20 +212,6 @@ public class FacturaImportValidator {
                         ref, fechaOp, desde, hasta));
             }
         }
-    }
-
-    /**
-     * Repsol incluye en la factura las anulaciones de un cargo: los mismos
-     * litros con el importe en negativo (factura real A260737025). Son datos
-     * correctos, no un signo mal leido, siempre que el cargo anulado (mismo
-     * importe en positivo) este en la misma tarjeta.
-     */
-    private boolean esAnulacionDeUnCargo(TarjetaResumen tr, Operacion op) {
-        BigDecimal importe = op.getImporteTotal();
-        if (importe == null || importe.signum() >= 0) return false;
-        BigDecimal cargo = importe.negate();
-        return tr.getOperaciones().stream()
-                .anyMatch(o -> o.getImporteTotal() != null && o.getImporteTotal().compareTo(cargo) == 0);
     }
 
     /**

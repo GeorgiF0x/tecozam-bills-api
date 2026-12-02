@@ -310,7 +310,7 @@ public class TicketService {
         List<Ticket> pendientes = ticketRepository.findByEstadoCotejo("PENDIENTE");
         // Se cargan antes de procesar los PENDIENTE: los que este mismo cotejo
         // deje en SIN_COINCIDENCIA/INCIDENCIA no se reintentan en la misma pasada.
-        List<Ticket> reintentables = ticketRepository.findByEstadoCotejoIn(List.of("SIN_COINCIDENCIA", "INCIDENCIA"))
+        List<Ticket> reintentables = ticketRepository.findByEstadoCotejoIn(List.of("SIN_COINCIDENCIA", "INCIDENCIA", "MULTIPLE"))
                 .stream().filter(this::esReintentable).toList();
         Usuario gestorDefault = findGestorDefault();
 
@@ -340,7 +340,12 @@ public class TicketService {
                     // No operation found → auto-incident
                     ticket.setEstadoCotejo("INCIDENCIA");
                     ticket.setTipoIncidencia("OPERACION_NO_EXISTE");
-                    ticket.setObservaciones("Auto-detectado: no se encontró operación coincidente en ±24h");
+                    // Mismo prefijo y tipo: sigue siendo reintentable
+                    boolean soloAnuladas = !buscarPorNiveles(ticket, ticket.getFechaHora().minusHours(24),
+                            ticket.getFechaHora().plusHours(24), lista -> lista).isEmpty();
+                    ticket.setObservaciones(soloAnuladas
+                            ? "Auto-detectado: en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
+                            : "Auto-detectado: no se encontró operación coincidente en ±24h");
                     // Incidencia nueva del sistema: si se resolvio otra antes, que el reintento la vea
                     ticket.setResueltoEn(null);
                     if (gestorDefault != null) ticket.setAsignadoA(gestorDefault);
@@ -401,7 +406,8 @@ public class TicketService {
 
     /**
      * Ticket que el cotejo puede volver a intentar sin pisar trabajo humano:
-     * SIN_COINCIDENCIA, o INCIDENCIA puesta por el propio cotejo por falta de
+     * SIN_COINCIDENCIA, MULTIPLE (solo lo pone el cotejo; p. ej. un cargo anulado
+     * que empataba con el bueno antes de la v1.0.21), o INCIDENCIA puesta por el propio cotejo por falta de
      * operacion (OPERACION_NO_EXISTE o SIN_COTEJAR_1_MES, observacion
      * "Auto-detectado" y sin resolver). Las incidencias marcadas o resueltas por
      * una persona no cumplen esto y nunca se tocan.
@@ -410,7 +416,7 @@ public class TicketService {
         if (ticket.getOperacionCotejada() != null) {
             return false;
         }
-        if ("SIN_COINCIDENCIA".equals(ticket.getEstadoCotejo())) {
+        if ("SIN_COINCIDENCIA".equals(ticket.getEstadoCotejo()) || "MULTIPLE".equals(ticket.getEstadoCotejo())) {
             return true;
         }
         return "INCIDENCIA".equals(ticket.getEstadoCotejo())
@@ -594,10 +600,41 @@ public class TicketService {
      * Con varias candidatas por ultimos 4, desempata {@link #elegirMejorCandidata}.
      */
     private List<Operacion> buscarCandidatas(Ticket ticket, LocalDateTime desde, LocalDateTime hasta) {
+        return buscarPorNiveles(ticket, desde, hasta, this::sinAnulaciones);
+    }
+
+    /**
+     * Un cargo anulado y su anulacion no son un gasto real: nunca son candidatas.
+     * El par se busca entre TODAS las operaciones de la tarjeta en esa factura,
+     * no solo en la ventana, porque la anulacion puede caer fuera de ella.
+     */
+    private List<Operacion> sinAnulaciones(List<Operacion> candidatas) {
+        java.util.Map<Long, java.util.Set<Long>> anuladasPorResumen = new java.util.HashMap<>();
+        return candidatas.stream()
+                .filter(op -> op.getTarjetaResumen() == null || op.getTarjetaResumen().getId() == null
+                        || op.getFactura() == null
+                        || !anuladasPorResumen
+                                .computeIfAbsent(op.getTarjetaResumen().getId(),
+                                        trId -> idsAnuladas(op.getFactura().getId(), trId))
+                                .contains(op.getId()))
+                .toList();
+    }
+
+    private java.util.Set<Long> idsAnuladas(Long facturaId, Long tarjetaResumenId) {
+        return com.tecozam.bills.factura.domain.Anulaciones
+                .emparejadas(operacionRepository.findByFacturaIdAndTarjetaResumenId(facturaId, tarjetaResumenId)).stream()
+                .map(Operacion::getId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** Busqueda por niveles de señal; {@code filtro} se aplica a cada nivel antes de decidir si pasar al siguiente. */
+    private List<Operacion> buscarPorNiveles(Ticket ticket, LocalDateTime desde, LocalDateTime hasta,
+            java.util.function.UnaryOperator<List<Operacion>> filtro) {
         Tarjeta tarjeta = ticket.getTarjeta();
         String numTarjetaCompleto = tarjeta != null ? tarjeta.getNumeroTarjeta() : null;
         if (numTarjetaCompleto != null && !numTarjetaCompleto.isBlank()) {
-            List<Operacion> exactas = operacionRepository.findParaCotejoConTarjetaExacta(desde, hasta, numTarjetaCompleto);
+            List<Operacion> exactas = filtro.apply(
+                    operacionRepository.findParaCotejoConTarjetaExacta(desde, hasta, numTarjetaCompleto));
             if (!exactas.isEmpty()) {
                 return exactas;
             }
@@ -608,14 +645,14 @@ public class TicketService {
             // El LIKE por sufijo puede traer operaciones de otras tarjetas con el
             // mismo final: solo valen las del resumen vinculado a ESTA Tarjeta. Un
             // resumen sin Tarjeta solo existe tras reclasificar a VIAT (peajes).
-            return operacionRepository.findParaCotejoConTarjeta(desde, hasta, ultimos4).stream()
+            return filtro.apply(operacionRepository.findParaCotejoConTarjeta(desde, hasta, ultimos4).stream()
                     .filter(op -> esDeLaTarjeta(op, tarjeta))
-                    .toList();
+                    .toList());
         }
         if (ticket.getNumTarjeta4ultimos() != null && !ticket.getNumTarjeta4ultimos().isBlank()) {
-            return operacionRepository.findParaCotejoConTarjeta(desde, hasta, ticket.getNumTarjeta4ultimos());
+            return filtro.apply(operacionRepository.findParaCotejoConTarjeta(desde, hasta, ticket.getNumTarjeta4ultimos()));
         }
-        return operacionRepository.findParaCotejo(desde, hasta, ticket.getImporteTotal());
+        return filtro.apply(operacionRepository.findParaCotejo(desde, hasta, ticket.getImporteTotal()));
     }
 
     private boolean esDeLaTarjeta(Operacion op, Tarjeta tarjeta) {
