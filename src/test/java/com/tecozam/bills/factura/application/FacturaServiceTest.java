@@ -295,6 +295,32 @@ class FacturaServiceTest {
     }
 
     @Test
+    @DisplayName("marcarRevisadas marca todas las facturas del lote (ids repetidos una sola vez) y no coteja: el cotejo va aparte, una sola vez")
+    void marcarRevisadas_marcaTodasSinCotejar() {
+        Factura a = Factura.builder().id(10L).numFactura("FA-001").requiereRevisionManual(true).build();
+        Factura b = Factura.builder().id(11L).numFactura("FA-002").requiereRevisionManual(true).build();
+        when(facturaRepository.findById(10L)).thenReturn(Optional.of(a));
+        when(facturaRepository.findById(11L)).thenReturn(Optional.of(b));
+
+        service.marcarRevisadas(List.of(10L, 11L, 10L));
+
+        assertThat(a.isRequiereRevisionManual()).isFalse();
+        assertThat(b.isRequiereRevisionManual()).isFalse();
+        verify(facturaRepository).save(a);
+        verify(facturaRepository).save(b);
+        org.mockito.Mockito.verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    @DisplayName("marcarRevisadas con una factura inexistente lanza 404 (la transaccion revierte el lote entero)")
+    void marcarRevisadas_idInexistente_lanzaExcepcion() {
+        when(facturaRepository.findById(99L)).thenReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.marcarRevisadas(List.of(99L)))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
     @DisplayName("recotejarPendientes lanza el mismo cotejo que tras un import")
     void recotejarPendientes_lanzaElCotejo() {
         service.recotejarPendientes();

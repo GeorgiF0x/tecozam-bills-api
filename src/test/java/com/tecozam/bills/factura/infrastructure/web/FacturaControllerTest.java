@@ -37,4 +37,16 @@ class FacturaControllerTest {
         orden.verify(facturaService).marcarRevisada(10L);
         orden.verify(facturaService).recotejarPendientes();
     }
+
+    @Test
+    @DisplayName("PATCH /revisadas marca el lote y despues coteja una sola vez")
+    void marcarRevisadas_marcaLoteYDespuesRecotejaUnaVez() {
+        FacturaController controller = new FacturaController(facturaService, facturaLoteImportService, new ObjectMapper());
+
+        assertThat(controller.marcarRevisadas(List.of(10L, 11L)).getStatusCode().value()).isEqualTo(204);
+
+        InOrder orden = inOrder(facturaService);
+        orden.verify(facturaService).marcarRevisadas(List.of(10L, 11L));
+        orden.verify(facturaService, org.mockito.Mockito.times(1)).recotejarPendientes();
+    }
 }

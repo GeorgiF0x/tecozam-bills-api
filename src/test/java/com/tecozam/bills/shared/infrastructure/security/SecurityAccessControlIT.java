@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -209,6 +210,19 @@ class SecurityAccessControlIT {
     }
 
     @Test
+    void campoNoPuedeMarcarFacturasRevisadasEnLote() {
+        ResponseEntity<String> res = patchWithToken("/api/facturas/revisadas", List.of(999999), campoAccessToken);
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void gestorPasaElFiltroAlMarcarFacturasRevisadasEnLote() {
+        // Factura inexistente: si el rol pasa, el servicio responde 404 (no 403)
+        ResponseEntity<String> res = patchWithToken("/api/facturas/revisadas", List.of(999999), gestorAccessToken);
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     void campoSinPermisoNoPuedeEditarTicketPropio() {
         ResponseEntity<String> res = patchWithToken(
                 "/api/tickets/mis-tickets/999999",
@@ -290,7 +304,7 @@ class SecurityAccessControlIT {
         return restTemplate.exchange(path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 
-    private ResponseEntity<String> patchWithToken(String path, Map<String, Object> body, String token) {
+    private ResponseEntity<String> patchWithToken(String path, Object body, String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);

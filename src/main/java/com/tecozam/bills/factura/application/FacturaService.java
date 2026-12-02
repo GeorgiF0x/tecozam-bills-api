@@ -299,6 +299,18 @@ public class FacturaService {
     }
 
     /**
+     * Marca como revisadas varias facturas de golpe, desde la seleccion del
+     * listado. Atomico como {@link #eliminarMasivo}: si un id no existe, no se
+     * marca ninguna. Igual que {@link #marcarRevisada}, no coteja: el
+     * controller lanza {@link #recotejarPendientes} una sola vez al final.
+     */
+    public void marcarRevisadas(List<Long> ids) {
+        for (Long id : new java.util.LinkedHashSet<>(ids)) {
+            marcarRevisada(id);
+        }
+    }
+
+    /**
      * Elimina una factura junto con sus tarjetaResumenes, operaciones y conceptos
      * (cascade JPA). Los tickets que estaban cotejados contra operaciones de esta
      * factura se desvinculan y vuelven al estado PENDIENTE para que puedan

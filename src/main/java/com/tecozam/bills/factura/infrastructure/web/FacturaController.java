@@ -115,6 +115,18 @@ public class FacturaController {
     }
 
     /**
+     * Marca como revisadas varias facturas (seleccion del listado) y re-coteja
+     * una sola vez al final, no una por factura.
+     */
+    @PatchMapping("/revisadas")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR')")
+    public ResponseEntity<Void> marcarRevisadas(@RequestBody List<Long> ids) {
+        facturaService.marcarRevisadas(ids);
+        facturaService.recotejarPendientes();
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * NEW-09: borra una factura junto con sus operaciones, tarjetaResumenes y
      * conceptos. Los tickets cotejados contra esta factura se desvinculan a
      * estado PENDIENTE. El PDF físico también se borra (best-effort).
