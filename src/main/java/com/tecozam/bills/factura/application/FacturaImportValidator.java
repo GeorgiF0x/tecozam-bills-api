@@ -94,22 +94,43 @@ public class FacturaImportValidator {
         BigDecimal totalFactura = factura.getTotalFactura();
         if (totalFactura == null) return;
 
-        BigDecimal sumaOperaciones = factura.getTarjetaResumenes().stream()
-                .flatMap(tr -> tr.getOperaciones().stream())
-                .map(Operacion::getImporteTotal)
-                .filter(java.util.Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
+        BigDecimal sumaOperaciones = sumaOperaciones(factura);
         if (sumaOperaciones.signum() == 0) return;
 
-        double diffPct = Math.abs(totalFactura.doubleValue() - sumaOperaciones.doubleValue())
-                / totalFactura.doubleValue();
-        if (diffPct > TOLERANCIA_TOTAL_FACTURA) {
+        if (!cuadraConTotal(factura)) {
+            double diffPct = diferenciaConTotal(totalFactura, sumaOperaciones);
             avisos.add(String.format(Locale.ROOT,
                     "Total de factura (%.2f€) no cuadra con la suma de operaciones extraidas (%.2f€, %.1f%% de diferencia). "
                             + "Posible operacion no extraida o duplicada.",
                     totalFactura.doubleValue(), sumaOperaciones.doubleValue(), diffPct * 100));
         }
+    }
+
+    /**
+     * La suma de las operaciones extraidas cuadra con el total impreso en la
+     * factura (tolerancia {@value #TOLERANCIA_TOTAL_FACTURA}). Sin total o sin
+     * operaciones no se puede afirmar que cuadre. FacturaService lo usa para
+     * elegir entre la lectura de la IA y la del lector propio.
+     */
+    public boolean cuadraConTotal(Factura factura) {
+        BigDecimal totalFactura = factura.getTotalFactura();
+        BigDecimal suma = sumaOperaciones(factura);
+        if (totalFactura == null || totalFactura.signum() == 0 || suma.signum() == 0) {
+            return false;
+        }
+        return diferenciaConTotal(totalFactura, suma) <= TOLERANCIA_TOTAL_FACTURA;
+    }
+
+    private static BigDecimal sumaOperaciones(Factura factura) {
+        return factura.getTarjetaResumenes().stream()
+                .flatMap(tr -> tr.getOperaciones().stream())
+                .map(Operacion::getImporteTotal)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static double diferenciaConTotal(BigDecimal total, BigDecimal suma) {
+        return Math.abs(total.doubleValue() - suma.doubleValue()) / total.doubleValue();
     }
 
     private void validarOperacion(Factura factura, TarjetaResumen tr, Operacion op, boolean anulacion,

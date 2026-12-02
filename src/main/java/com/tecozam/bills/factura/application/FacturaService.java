@@ -91,21 +91,10 @@ public class FacturaService {
 
         // 4. Parsear
         boolean modoLlmActivo = configuracionImportService.obtener().modoLlmActivo();
-        FacturaParser parser = parserFactory.getParser(proveedor.getCodigo(), modoLlmActivo);
-        FacturaParseResult result;
-        try {
-            result = parser.parse(
-                    facturaPdf.getInputStream(),
-                    tieneExtracto ? extractoPdf.getInputStream() : null
-            );
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error("[FacturaService] Error parseando PDF para proveedor {}: {}", proveedor.getCodigo(), e.getMessage(), e);
-            throw new BusinessException(
-                    "No se pudo procesar el PDF de la factura. Verifica que el archivo sea correcto y vuelve a intentarlo."
-                            + " Detalle tecnico: " + e.getMessage());
-        }
+        MultipartFile extracto = tieneExtracto ? extractoPdf : null;
+        FacturaParseResult result = modoLlmActivo
+                ? parsearConIaYRespaldo(proveedor, facturaPdf, extracto)
+                : parsear(parserFactory.getParser(proveedor.getCodigo(), false), proveedor, facturaPdf, extracto);
 
         Factura factura = result.getFactura();
         factura.setProveedor(proveedor);
@@ -239,6 +228,67 @@ public class FacturaService {
                 mensaje,
                 avisos
         );
+    }
+
+    private FacturaParseResult parsear(FacturaParser parser, Proveedor proveedor,
+            MultipartFile facturaPdf, MultipartFile extracto) {
+        try {
+            return parser.parse(facturaPdf.getInputStream(), extracto != null ? extracto.getInputStream() : null);
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("[FacturaService] Error parseando PDF para proveedor {}: {}", proveedor.getCodigo(), e.getMessage(), e);
+            throw new BusinessException(
+                    "No se pudo procesar el PDF de la factura. Verifica que el archivo sea correcto y vuelve a intentarlo."
+                            + " Detalle tecnico: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Modo IA con el lector propio del proveedor de respaldo. La IA sigue siendo
+     * la lectura por defecto (aguanta los cambios de formato), pero una factura
+     * grande no cabe en su respuesta: con la factura real A260737025 (41 paginas)
+     * leyo 8 de 687 operaciones. Si su lectura no cuadra con el total impreso, se
+     * prueba el lector propio y se usa si el si cuadra; si la IA falla, se usa el
+     * lector propio si sabe leerla. Si el formato ha cambiado y el lector propio
+     * no lo entiende, se queda la IA con sus avisos, como hasta ahora.
+     */
+    private FacturaParseResult parsearConIaYRespaldo(Proveedor proveedor, MultipartFile facturaPdf,
+            MultipartFile extracto) {
+        FacturaParser lectorPropio = parserFactory.getParser(proveedor.getCodigo(), false);
+        FacturaParseResult ia;
+        try {
+            ia = parsear(parserFactory.getParser(proveedor.getCodigo(), true), proveedor, facturaPdf, extracto);
+        } catch (BusinessException errorIa) {
+            FacturaParseResult propio = leerConLectorPropio(lectorPropio, facturaPdf, extracto);
+            if (propio == null) {
+                throw errorIa;
+            }
+            log.warn("[FacturaService] La IA no pudo leer la factura ({}); se usa el lector propio", errorIa.getMessage());
+            return propio;
+        }
+        if (facturaImportValidator.cuadraConTotal(ia.getFactura())) {
+            return ia;
+        }
+        FacturaParseResult propio = leerConLectorPropio(lectorPropio, facturaPdf, extracto);
+        if (propio != null && facturaImportValidator.cuadraConTotal(propio.getFactura())) {
+            log.warn("[FacturaService] La lectura de la IA de la factura {} no cuadra con el total; se usa el lector propio",
+                    propio.getFactura().getNumFactura());
+            return propio;
+        }
+        log.warn("[FacturaService] Ni la IA ni el lector propio cuadran con el total; se queda la lectura de la IA");
+        return ia;
+    }
+
+    /** null si el lector propio no entiende el archivo (formato nuevo, Excel...). */
+    private FacturaParseResult leerConLectorPropio(FacturaParser lectorPropio, MultipartFile facturaPdf,
+            MultipartFile extracto) {
+        try {
+            return lectorPropio.parse(facturaPdf.getInputStream(), extracto != null ? extracto.getInputStream() : null);
+        } catch (Exception e) {
+            log.info("[FacturaService] El lector propio no puede leer esta factura: {}", e.getMessage());
+            return null;
+        }
     }
 
     /**

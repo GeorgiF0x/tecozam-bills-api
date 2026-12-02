@@ -262,6 +262,37 @@ class FacturaImportValidatorTest {
     }
 
     @Test
+    void cuadraConTotal_sumaDentroDeLaTolerancia_true_yFueraDeElla_false() {
+        Factura cuadra = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        cuadra.setTotalFactura(new BigDecimal("74.50"));
+        TarjetaResumen tr = tarjetaResumen(cuadra, "1234");
+        tr.getOperaciones().add(operacion(tr, cuadra,
+                LocalDateTime.of(2026, 7, 15, 10, 0), ConceptoUnificado.DIESEL, "44.90", "1.648", "74.00"));
+        // Factura real A260737025 leida por la IA: 421,93 de 40.021,51
+        Factura incompleta = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        incompleta.setTotalFactura(new BigDecimal("40021.51"));
+        TarjetaResumen tr2 = tarjetaResumen(incompleta, "1234");
+        tr2.getOperaciones().add(operacion(tr2, incompleta,
+                LocalDateTime.of(2026, 7, 15, 10, 0), ConceptoUnificado.DIESEL, "44.90", "1.648", "421.93"));
+
+        assertThat(validator.cuadraConTotal(cuadra)).isTrue();
+        assertThat(validator.cuadraConTotal(incompleta)).isFalse();
+    }
+
+    @Test
+    void cuadraConTotal_sinTotalOSinOperaciones_false() {
+        Factura sinTotal = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        TarjetaResumen tr = tarjetaResumen(sinTotal, "1234");
+        tr.getOperaciones().add(operacion(tr, sinTotal,
+                LocalDateTime.of(2026, 7, 15, 10, 0), ConceptoUnificado.DIESEL, "44.90", "1.648", "74.00"));
+        Factura sinOperaciones = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+        sinOperaciones.setTotalFactura(new BigDecimal("74.00"));
+
+        assertThat(validator.cuadraConTotal(sinTotal)).isFalse();
+        assertThat(validator.cuadraConTotal(sinOperaciones)).isFalse();
+    }
+
+    @Test
     void totalFacturaNula_generaAvisoDeRevisionManual() {
         Factura factura = facturaConPeriodo(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
         TarjetaResumen tr = tarjetaResumen(factura, "1234");

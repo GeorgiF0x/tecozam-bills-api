@@ -128,6 +128,105 @@ class FacturaServiceTest {
         assertThat(captor.getValue().isRequiereRevisionManual()).isFalse();
     }
 
+    // ── Modo IA con respaldo del lector propio (factura real A260737025: la IA
+    //    leyo 8 de 687 operaciones; el lector propio, las 687) ──
+
+    @Mock FacturaParser lectorIa;
+    @Mock FacturaParser lectorPropio;
+
+    private void modoIaConLectorPropio() {
+        when(configuracionImportService.obtener()).thenReturn(new ConfiguracionImportDTO(true, null, null));
+        when(parserFactory.getParser("REPSOL", true)).thenReturn(lectorIa);
+        org.mockito.Mockito.lenient().when(parserFactory.getParser("REPSOL", false)).thenReturn(lectorPropio);
+        org.mockito.Mockito.lenient().when(facturaImportValidator.validar(any(Factura.class))).thenReturn(List.of());
+    }
+
+    @Test
+    @DisplayName("modo IA: si la lectura de la IA no cuadra con el total y la del lector propio si, se guarda la del lector propio")
+    void importar_iaNoCuadra_usaLectorPropio() throws Exception {
+        modoIaConLectorPropio();
+        FacturaParseResult ia = facturaParseResultConUnaOperacion();
+        FacturaParseResult propio = facturaParseResultConUnaOperacion();
+        propio.getFactura().getTarjetaResumenes().get(0).getOperaciones().add(
+                Operacion.builder().fechaHora(LocalDateTime.now()).importeTotal(new BigDecimal("10.00")).build());
+        when(lectorIa.parse(any(), any())).thenReturn(ia);
+        when(lectorPropio.parse(any(), any())).thenReturn(propio);
+        when(facturaImportValidator.cuadraConTotal(ia.getFactura())).thenReturn(false);
+        when(facturaImportValidator.cuadraConTotal(propio.getFactura())).thenReturn(true);
+
+        ImportarFacturaResponse response = service.importar(1L, pdfFile(), null);
+
+        ArgumentCaptor<Factura> captor = ArgumentCaptor.forClass(Factura.class);
+        verify(facturaRepository).save(captor.capture());
+        assertThat(captor.getValue()).isSameAs(propio.getFactura());
+        assertThat(captor.getValue().isRequiereRevisionManual()).isFalse();
+        assertThat(response.operacionesImportadas()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("modo IA: si la lectura de la IA cuadra con el total, no se usa el lector propio")
+    void importar_iaCuadra_noUsaLectorPropio() throws Exception {
+        modoIaConLectorPropio();
+        FacturaParseResult ia = facturaParseResultConUnaOperacion();
+        when(lectorIa.parse(any(), any())).thenReturn(ia);
+        when(facturaImportValidator.cuadraConTotal(ia.getFactura())).thenReturn(true);
+
+        service.importar(1L, pdfFile(), null);
+
+        ArgumentCaptor<Factura> captor = ArgumentCaptor.forClass(Factura.class);
+        verify(facturaRepository).save(captor.capture());
+        assertThat(captor.getValue()).isSameAs(ia.getFactura());
+        verify(lectorPropio, org.mockito.Mockito.never()).parse(any(), any());
+    }
+
+    @Test
+    @DisplayName("modo IA: si tampoco cuadra el lector propio, se queda la lectura de la IA con sus avisos (revision manual)")
+    void importar_ningunoCuadra_quedaLaIa() throws Exception {
+        modoIaConLectorPropio();
+        FacturaParseResult ia = facturaParseResultConUnaOperacion();
+        FacturaParseResult propio = facturaParseResultConUnaOperacion();
+        when(lectorIa.parse(any(), any())).thenReturn(ia);
+        when(lectorPropio.parse(any(), any())).thenReturn(propio);
+        when(facturaImportValidator.cuadraConTotal(any(Factura.class))).thenReturn(false);
+        when(facturaImportValidator.validar(any(Factura.class))).thenReturn(List.of("Total de factura no cuadra"));
+
+        service.importar(1L, pdfFile(), null);
+
+        ArgumentCaptor<Factura> captor = ArgumentCaptor.forClass(Factura.class);
+        verify(facturaRepository).save(captor.capture());
+        assertThat(captor.getValue()).isSameAs(ia.getFactura());
+        assertThat(captor.getValue().isRequiereRevisionManual()).isTrue();
+    }
+
+    @Test
+    @DisplayName("modo IA: si la IA falla (p. ej. el servicio no responde), se usa el lector propio")
+    void importar_iaFalla_usaLectorPropio() throws Exception {
+        modoIaConLectorPropio();
+        FacturaParseResult propio = facturaParseResultConUnaOperacion();
+        when(lectorIa.parse(any(), any())).thenThrow(new RuntimeException("Error del servicio de IA (HTTP 500)"));
+        when(lectorPropio.parse(any(), any())).thenReturn(propio);
+
+        service.importar(1L, pdfFile(), null);
+
+        ArgumentCaptor<Factura> captor = ArgumentCaptor.forClass(Factura.class);
+        verify(facturaRepository).save(captor.capture());
+        assertThat(captor.getValue()).isSameAs(propio.getFactura());
+    }
+
+    @Test
+    @DisplayName("modo IA: si fallan la IA y el lector propio, el error de siempre con el detalle de la IA")
+    void importar_fallanLosDos_errorDeSiempre() throws Exception {
+        modoIaConLectorPropio();
+        when(lectorIa.parse(any(), any())).thenThrow(new RuntimeException("Error del servicio de IA (HTTP 500)"));
+        when(lectorPropio.parse(any(), any())).thenThrow(new IllegalStateException("formato desconocido"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.importar(1L, pdfFile(), null))
+                .isInstanceOf(com.tecozam.bills.shared.infrastructure.exception.BusinessException.class)
+                .hasMessageContaining("No se pudo procesar el PDF")
+                .hasMessageContaining("HTTP 500");
+        verify(facturaRepository, org.mockito.Mockito.never()).save(any(Factura.class));
+    }
+
     @Test
     @DisplayName("eliminarMasivo elimina todas las facturas indicadas")
     void eliminarMasivo_eliminaVariasFacturas() {
