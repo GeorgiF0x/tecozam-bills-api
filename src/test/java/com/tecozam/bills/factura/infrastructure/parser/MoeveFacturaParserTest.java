@@ -893,6 +893,13 @@ class MoeveFacturaParserTest {
         assertThat(promocion.getConceptoUnificado()).isEqualTo(ConceptoUnificado.DESCUENTO.name());
         assertThat(promocion.getCantidad()).isNull();
         assertThat(promocion.getImporteTotal()).isEqualByComparingTo(new BigDecimal("-1.44"));
+        assertThat(promocion.importeAntesDeDescuento()).isNull();
+
+        // Lo que ve el cliente: la promocion ya no genera el aviso de importe negativo
+        Factura factura = Factura.builder().build();
+        factura.setTarjetaResumenes(tarjetaResumenes);
+        assertThat(new com.tecozam.bills.factura.application.FacturaImportValidator().validar(factura))
+                .noneMatch(a -> a.contains("importe negativo"));
     }
 
     @Test

@@ -113,8 +113,8 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
     // Importe final o importe antes del descuento (misma regla que Operacion.importeAntesDeDescuento)
     @Query("SELECT o FROM Operacion o WHERE o.fechaHora BETWEEN :desde AND :hasta " +
             "AND (ABS(o.importeTotal - :importe) < 0.10 " +
-            "OR ABS(CASE WHEN o.importe IS NOT NULL THEN o.importe " +
-            "WHEN o.dtoTotal < 0 THEN o.importeTotal - o.dtoTotal END - :importe) < 0.10) " +
+            "OR ABS(CASE WHEN o.dtoTotal < 0 AND o.importeTotal > 0 " +
+            "THEN o.importeTotal - o.dtoTotal END - :importe) < 0.10) " +
             "AND o.factura.requiereRevisionManual = false " +
             "AND NOT EXISTS (SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL)")
     List<Operacion> findParaCotejo(

@@ -741,6 +741,9 @@ public class TicketService {
         ticket.setEstadoCotejo("INCIDENCIA");
         if (observaciones != null && !observaciones.isBlank()) {
             ticket.setObservaciones(observaciones);
+        } else if (esObservacionAutomatica(ticket.getObservaciones())) {
+            // La marca una persona: el cotejo ya no debe reintentarla ni reevaluarla sola
+            ticket.setObservaciones("Revisada a mano. " + ticket.getObservaciones());
         }
         if (tipoIncidencia != null && !tipoIncidencia.isBlank()) {
             ticket.setTipoIncidencia(tipoIncidencia);

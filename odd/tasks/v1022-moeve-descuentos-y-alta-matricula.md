@@ -9,7 +9,7 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
 - **S1. Avisos falsos en facturas Moeve.**
   - Cliente: «he hecho pruebas en más y muchas siguen apareciendo, en otras no pero esas son pocas».
   - Las líneas «Promoción 5 cts./litro» son un descuento y no deben generar «importe negativo en un concepto que no es descuento».
-  - Dato: 268 de 283 avisos en BA72400000032674 y 868 de 882 en BA72400000117076.
+  - Dato: 270 de 283 avisos en BA72400000032674 y 868 de 882 en BA72400000117076.
 - **S2. Cotejo de tickets Moeve contra el importe antes del descuento.**
   - Cliente: «Este ticket debería estar el movimiento en la factura 32674 de Cepsa pero no lo encuentra en el cotejo. Y como este muchos, antes más pero sigue pasando».
   - Caso: ticket 04/03/2026 19:20:10, 59,48 €, tarjeta ****4814 frente a la operación 04-03-2026 19:19:43 (36,36 L × 1,636 = 59,48; descuento LIS −3,527; final 55,95).
@@ -44,7 +44,11 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - 32674: avisos 283 → 13; 270 promociones → DESCUENTO; el ticket de 59,48 € con tarjeta …4814 queda COTEJADO con E.S. LOESSA I.
   - 117076: avisos 882 → 14.
   - Suite: 536/536.
-- [ ] T6 (S4, S6): versión 1.0.22 y guías. Ruta: inline.
+- [x] T6 (S4, S6): versión 1.0.22 y guías. Ruta: inline.
+  - Versión: api c640e09; web 72569dd y pwa 99bb7bb, en las ramas `release/v1.0.22`.
+  - `GUIAS/GUIA-ACTUALIZACION-2026-12-03.pdf` (TBM-2026-024, 4 páginas) y `GUIAS/NOVEDADES-2026-12-03.pdf` (2 páginas), sin desbordes.
+  - La guía del departamento corrige la anterior: en modo lector propio no hay nada que marcar como revisado.
+- [x] Verificador independiente (puntos de alto riesgo 1 y 3): un bloqueante corregido, ver L4. Pendiente: la revisión y el push a main, que confirma el usuario.
 
 ## Log
 
@@ -55,3 +59,22 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - El lector de Moeve calcula importeConIVA (el bruto) pero no lo guarda; la identidad es importeConIVA + dtoTotal(negativo) = importeTotal.
   - En 32674, 722 de 1030 repostajes tienen una diferencia bruto/neto superior al 5 %; en 117076, 765 de 891.
   - En la captura del cliente no aparece «Fuera del cotejo», así que trabaja en modo lector propio.
+- **L4 (2026-12-03), verificador independiente sobre be66a4d..991f164:** S1 y S5 pasan; S2 y S3, parciales.
+  - Bloqueante:
+    - En las promociones, `dto_total` es DECIMAL(10,2) y vale lo mismo que el total, así que el importe antes del descuento daba 0.
+    - Con 0, `difiereMasDe5` daba false y un ticket podía quedar COTEJADO contra una línea de −1,44 €.
+  - Riesgos:
+    - El cambio tocaba Repsol (y la importación Excel de Repsol, donde `importe` va sin IVA), algo no pedido.
+    - «Marcar incidencia» sin observación conservaba la observación automática, así que T3 la habría reevaluado.
+  - Corrección, en una sola tanda:
+    - `importeAntesDeDescuento()` solo con dtoTotal < 0 e importeTotal > 0, ya sin usar `importe`: Repsol, IA y Excel quedan exactamente como antes. El mismo cambio en la JPQL.
+    - `marcarIncidencia` sin observación antepone «Revisada a mano.» a la observación automática.
+  - Tests nuevos:
+    - `cotejarPendientes_promocionMoeveNoCuadraConUnRepostaje` (RED → GREEN)
+    - `…noReevaluaIncidenciaVinculadaAUnaPromocion`
+    - `…noReevaluaPrecioResuelto`
+    - `marcarIncidenciaSinObservacion_dejaDeSerAutomatica` (RED → GREEN)
+    - en el parser, el validador no da aviso de importe negativo
+    - `VehiculoAltaCheckTipoIT`: la CHECK de V3 → error; V42 → alta correcta.
+  - Recheck E2E en la BD de Flyway: el ticket de 59,48 € y el de 53,27 € quedan COTEJADOS con su repostaje; el de 52,90 €, con solo la promoción libre, queda en INCIDENCIA/PRECIO_NO_CONCUERDA.
+  - Suite: 542/542.

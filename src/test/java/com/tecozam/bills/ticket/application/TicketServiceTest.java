@@ -509,6 +509,87 @@ class TicketServiceTest {
         verify(ticketRepository).saveAll(List.of(ticket));
     }
 
+    /** Promocion Moeve ya guardada: dto_total es DECIMAL(10,2), asi que -1,444 queda en -1,44 igual que el total. */
+    private Operacion promocionMoeveGuardada() {
+        return Operacion.builder()
+                .fechaHora(LocalDateTime.of(2026, 3, 26, 9, 11, 11))
+                .conceptoUnificado("DESCUENTO")
+                .importeTotal(new BigDecimal("-1.44"))
+                .dtoTotal(new BigDecimal("-1.44"))
+                .build();
+    }
+
+    @Test
+    @DisplayName("una promocion Moeve (descuento == total, importe antes del descuento 0) no cuadra con un repostaje: sigue siendo PRECIO_NO_CONCUERDA")
+    void cotejarPendientes_promocionMoeveNoCuadraConUnRepostaje() {
+        Ticket ticket = Ticket.builder().estadoCotejo("PENDIENTE").fechaHora(LocalDateTime.of(2026, 3, 26, 9, 12))
+                .importeTotal(new BigDecimal("52.90")).numTarjeta4ultimos("6114").build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("6114"))).thenReturn(List.of(promocionMoeveGuardada()));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("PRECIO_NO_CONCUERDA");
+    }
+
+    @Test
+    @DisplayName("una incidencia de precio automatica vinculada a una promocion Moeve no pasa a COTEJADO al re-cotejar")
+    void cotejarPendientes_noReevaluaIncidenciaVinculadaAUnaPromocion() {
+        Ticket ticket = ticketMoeve4814();
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("Auto-detectado: Importe ticket: 59,48€ vs operación: -1,44€ (diferencia >5%)");
+        Operacion promocion = promocionMoeveGuardada();
+        promocion.setFechaHora(ticket.getFechaHora()); // misma hora: solo puede pararlo el importe
+        ticket.setOperacionCotejada(promocion);
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+    }
+
+    @Test
+    @DisplayName("una incidencia de precio ya resuelta no se reevalua aunque su observacion sea automatica")
+    void cotejarPendientes_noReevaluaPrecioResuelto() {
+        Ticket ticket = ticketMoeve4814();
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("Auto-detectado: Importe ticket: 59,48€ vs operación: 55,95€ (diferencia >5%)");
+        ticket.setOperacionCotejada(operacionMoeve4814());
+        ticket.setResueltoEn(LocalDateTime.of(2026, 12, 1, 10, 0));
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+    }
+
+    @Test
+    @DisplayName("una persona que vuelve a marcar la incidencia sin escribir observacion la saca de las automaticas: el cotejo ya no la reevalua")
+    void marcarIncidenciaSinObservacion_dejaDeSerAutomatica() {
+        Ticket ticket = ticketMoeve4814();
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("Auto-detectado: Importe ticket: 59,48€ vs operación: 55,95€ (diferencia >5%)");
+        ticket.setOperacionCotejada(operacionMoeve4814());
+        when(ticketRepository.findById(7L)).thenReturn(java.util.Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.marcarIncidencia(7L, "", null, null);
+
+        assertThat(ticket.getObservaciones()).doesNotStartWith("Auto-detectado")
+                .contains("Importe ticket: 59,48€ vs operación: 55,95€");
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        service.cotejarPendientes();
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+    }
+
     @Test
     @DisplayName("cotejarPendientes no toca una incidencia 'precio no concuerda' que ya ha revisado una persona")
     void cotejarPendientes_noReevaluaPrecioRevisadoPorUnaPersona() {
