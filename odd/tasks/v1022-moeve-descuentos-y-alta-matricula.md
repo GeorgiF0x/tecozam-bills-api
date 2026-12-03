@@ -48,7 +48,7 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - Versión: api c640e09; web 72569dd y pwa 99bb7bb, en las ramas `release/v1.0.22`.
   - `GUIAS/GUIA-ACTUALIZACION-2026-12-03.pdf` (TBM-2026-024, 4 páginas) y `GUIAS/NOVEDADES-2026-12-03.pdf` (2 páginas), sin desbordes.
   - La guía del departamento corrige la anterior: en modo lector propio no hay nada que marcar como revisado.
-- [x] Verificador independiente (puntos de alto riesgo 1 y 3): un bloqueante corregido, ver L4. Pendiente: la revisión y el push a main, que confirma el usuario.
+- [x] Verificador independiente (puntos de alto riesgo 1 y 3): un bloqueante corregido, ver L4. Revisión RDD (risk+reliability) aprobada y acusada; push a main el 03/12 (api 1052af0, web 72569dd, pwa 99bb7bb).
 
 ## Log
 
@@ -78,3 +78,12 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
     - `VehiculoAltaCheckTipoIT`: la CHECK de V3 → error; V42 → alta correcta.
   - Recheck E2E en la BD de Flyway: el ticket de 59,48 € y el de 53,27 € quedan COTEJADOS con su repostaje; el de 52,90 €, con solo la promoción libre, queda en INCIDENCIA/PRECIO_NO_CONCUERDA.
   - Suite: 542/542.
+- **L5 (2026-12-03), entorno de pruebas** (bills/fleet.z-innova.com, backend 1.0.22 desplegado):
+  - Suite e2e: 29 pasan, 1 omitida y 2 fallos anteriores al cambio. `prestamo-alerta`: el test llama a `selectByTriggerId` sin índice. `operario-prestamos-readonly`: `operario/user123` ya no entra en el entorno de pruebas.
+  - Playwright por la interfaz:
+    - App, alta de 1022TST: POST /vehiculos/mios 201 y /prestamos/mis-prestamos 201.
+    - Web en modo lector propio: la factura 32674 se importa con «13 aviso(s)» y sin «Fuera del cotejo».
+    - Nuevo ticket manual sin tarjeta (04/03 19:20, 59,48 €) + Re-cotejar: COTEJADO con la operación 65726 (E.S. LOESSA I, 55,95 €).
+    - Repsol A260737025: 687 operaciones y sin avisos.
+  - Limpieza: modo IA restaurado; préstamo cancelado y vehículo y operario temporal borrados. Las facturas y el ticket se quedan en el entorno de pruebas.
+  - Pendiente (S2 en modo IA): `LlmFacturaParser` no extrae el descuento por operación, así que en modo IA el cotejo de Moeve no tiene el importe antes del descuento.
