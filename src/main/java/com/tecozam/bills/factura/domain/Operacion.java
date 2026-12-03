@@ -90,6 +90,22 @@ public class Operacion {
     @Column(name = "bonificacion", precision = 10, scale = 2)
     private BigDecimal bonificacion;
 
+    /**
+     * Importe antes del descuento de flota: el que marca el surtidor y sale en
+     * el ticket. Repsol (y la IA) lo dan en {@code importe}; Moeve solo el final
+     * y el descuento en negativo (importeTotal = bruto + dtoTotal), asi que se
+     * calcula, tambien para facturas ya importadas. null si no hay descuento.
+     */
+    public BigDecimal importeAntesDeDescuento() {
+        if (importe != null) {
+            return importe;
+        }
+        if (importeTotal != null && dtoTotal != null && dtoTotal.signum() < 0) {
+            return importeTotal.subtract(dtoTotal);
+        }
+        return null;
+    }
+
     @PrePersist
     @PreUpdate
     private void truncateFields() {

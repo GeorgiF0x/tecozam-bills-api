@@ -875,6 +875,27 @@ class MoeveFacturaParserTest {
     }
 
     @Test
+    @DisplayName("\"Promoción 5 cts./litro\" es un DESCUENTO sin litros, y el repostaje conserva su descuento para calcular el importe del ticket (factura real BA72400000032674: 268 de 283 avisos eran estas promociones clasificadas como OTROS)")
+    void parseExtractoPromocionEsDescuento() throws IOException {
+        List<String> lines = loadFixture("familyB_promocion_5_cts_litro.txt");
+        List<TarjetaResumen> tarjetaResumenes = new ArrayList<>();
+
+        parser.parseExtracto(lines, tarjetaResumenes);
+
+        assertThat(tarjetaResumenes).hasSize(1);
+        List<Operacion> ops = tarjetaResumenes.get(0).getOperaciones();
+        assertThat(ops).hasSize(2);
+        Operacion repostaje = ops.get(0);
+        assertThat(repostaje.getConceptoUnificado()).isEqualTo(ConceptoUnificado.DIESEL.name());
+        assertThat(repostaje.getImporteTotal()).isEqualByComparingTo(new BigDecimal("49.49"));
+        assertThat(repostaje.importeAntesDeDescuento()).isEqualByComparingTo(new BigDecimal("53.272"));
+        Operacion promocion = ops.get(1);
+        assertThat(promocion.getConceptoUnificado()).isEqualTo(ConceptoUnificado.DESCUENTO.name());
+        assertThat(promocion.getCantidad()).isNull();
+        assertThat(promocion.getImporteTotal()).isEqualByComparingTo(new BigDecimal("-1.44"));
+    }
+
+    @Test
     @DisplayName("resolveConceptoMoeve reconoce \"GNA. SEM PB 95\" (gasolina sin plomo en portugués) como GASOLINA, no OTROS (bug real: factura FT A/00000042540, al no reconocerse como combustible real se perdían los litros -cantidad quedaba NULL- en todas sus operaciones)")
     void parseExtractoGasolinaPortuguesaSemPbSeReconoceComoGasolina() throws IOException {
         List<String> lines = loadFixture("familyB_gasolina_pt_sem_pb.txt");

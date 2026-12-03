@@ -1184,6 +1184,8 @@ public class MoeveFacturaParser implements FacturaParser {
         // "importe negativo en concepto que no es descuento" porque el
         // concepto nunca se reconocía como DESCUENTO).
         if (upper.contains("DESCUENTO")) return ConceptoUnificado.DESCUENTO;
+        // "Promoción 5 cts./litro": linea de 0 litros con importe negativo (factura BA72400000032674)
+        if (upper.contains("PROMOCI") || upper.contains("PROMOÇ")) return ConceptoUnificado.DESCUENTO;
         if (upper.contains("PEAJE") || upper.contains("AUTOPISTA")) return ConceptoUnificado.PEAJE;
         if (upper.contains("LAVADO")) return ConceptoUnificado.LAVADO;
         // Delegar al ConceptoMapper como fallback

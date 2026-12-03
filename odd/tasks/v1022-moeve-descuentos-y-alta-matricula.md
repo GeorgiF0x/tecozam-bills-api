@@ -1,0 +1,57 @@
+# v1.0.22: descuentos Moeve/Cepsa en import y cotejo + alta de matrícula nueva
+
+Objetivo: cerrar la incidencia nº 7 del 19/11 (descuento Cepsa) y el 500 al dar de alta una matrícula desde la PWA.
+Rama: `fix/v1.0.22-moeve-descuentos` (api); web/pwa solo si hace falta. Entrega: commits por unidad, push a main con confirmación.
+Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en local (backend 8090/8091 + facturas reales de `CEPSA 2026/`).
+
+## Specs
+
+- **S1. Avisos falsos en facturas Moeve.**
+  - Cliente: «he hecho pruebas en más y muchas siguen apareciendo, en otras no pero esas son pocas».
+  - Las líneas «Promoción 5 cts./litro» son un descuento y no deben generar «importe negativo en un concepto que no es descuento».
+  - Dato: 268 de 283 avisos en BA72400000032674 y 868 de 882 en BA72400000117076.
+- **S2. Cotejo de tickets Moeve contra el importe antes del descuento.**
+  - Cliente: «Este ticket debería estar el movimiento en la factura 32674 de Cepsa pero no lo encuentra en el cotejo. Y como este muchos, antes más pero sigue pasando».
+  - Caso: ticket 04/03/2026 19:20:10, 59,48 €, tarjeta ****4814 frente a la operación 04-03-2026 19:19:43 (36,36 L × 1,636 = 59,48; descuento LIS −3,527; final 55,95).
+  - El cotejo debe aceptar el importe antes del descuento, también en facturas ya importadas, sin reimportar.
+- **S3. Reevaluación de incidencias.** Los tickets ya en INCIDENCIA/PRECIO_NO_CONCUERDA automática, con la operación vinculada y sin resolver, pasan a COTEJADO si con el importe antes del descuento ya cuadran. Las incidencias tocadas por una persona no se tocan.
+- **S4. «No les sale para darle a marcar como revisada».**
+  - El cliente importa con el lector propio, no con IA: los avisos son informativos y la factura ya está en el cotejo.
+  - Hay que corregir la guía del departamento. No se cambia código.
+- **S5. Alta de matrícula nueva.**
+  - Cliente: «No nos deja tampoco subir una matrícula nueva».
+  - PWA, «Añadir vehículo nuevo», matrícula 6880NCL, alias «Coche», «Dar de alta y asignar» → «Algo ha fallado en el servidor. Intentalo de nuevo en unos segundos.»
+- **S6. Entrega.** Versión 1.0.22 en los tres números, guía para Diego y guía para el departamento.
+
+## Tasks
+
+- [x] T1 (S1): Moeve «Promoción …» → DESCUENTO. Ruta: inline.
+  - RED: `parseExtractoPromocionEsDescuento` (OTROS); GREEN: 57/57.
+- [x] T2 (S2): cotejo con el importe antes del descuento. Ruta: inline.
+  - `Operacion.importeAntesDeDescuento()` usa `importe` o, si no hay, `importeTotal − dtoTotal` (con dtoTotal < 0), así que vale también para facturas ya importadas.
+  - Cambia diffImporte, detectarDiscrepancia y la JPQL findParaCotejo.
+  - RED: `cotejarPendientes_moeveCuadraConElImporteAntesDelDescuento`.
+  - IT `ticketSinTarjetaCotejaConElImporteAntesDelDescuento`: falla sin el cambio de JPQL («INCIDENCIA») y pasa con él.
+- [x] T3 (S3): reevaluar las PRECIO_NO_CONCUERDA automáticas. Ruta: inline.
+  - `TicketRepository.findIncidenciasPrecioNoConcuerda` (con JOIN FETCH).
+  - RED: `cotejarPendientes_reevaluaPrecioNoConcuerdaAutomatica` y `…noReevaluaPrecioRevisadoPorUnaPersona`; IT `incidenciaDePrecioAutomaticaSeReevalua`.
+- [x] T4 (S5): 500 en el alta de matrícula. Ruta: inline.
+  - Causa raíz: `CK_vehiculos_tipo` (V3) solo admite TURISMO/FURGONETA/CAMION/MAQUINARIA y `crearMiVehiculo` guarda «Sin clasificar».
+  - Fix: `V42__vehiculos_tipo_texto_libre.sql`.
+  - RED/GREEN contra la BD `tecozam_flyway`, construida por Flyway, backend en 8091: 500 → 201 en el alta, 201 en el préstamo y 409 si se repite la matrícula.
+  - Sin IT automático: los tests usan el esquema de Hibernate, sin las CHECK de Flyway.
+- [x] T5 (S1-S3, S5): E2E real en local, BD de Flyway, modo lector propio.
+  - 32674: avisos 283 → 13; 270 promociones → DESCUENTO; el ticket de 59,48 € con tarjeta …4814 queda COTEJADO con E.S. LOESSA I.
+  - 117076: avisos 882 → 14.
+  - Suite: 536/536.
+- [ ] T6 (S4, S6): versión 1.0.22 y guías. Ruta: inline.
+
+## Log
+
+- **L1 (2026-12-03), petición original del cliente, reenviada por el usuario:** «ya estan en la 21 pero siguen tiendo errores y no les sale para darle a marcar comor evisada  Buenos dias, he estado haciendo pruebas con las facturas, la que te mandé con errores negativos está corregida, pero he hecho pruebas en más y muchas siguen apareciendo, en otras no pero esas son pocas  h:\TECOZAM\Tickets\image.png  Este ticket debería estar el movimiento en la factura  32674 de Cepsa pero no lo encuentra en el cotejo  Y como este muchos , antes más pero sigue pasando»
+- **L2 (2026-12-03):** el usuario aprueba la v1.0.22 y añade: «vale a la lista de tareas tambien hay que añadir & 'h:\TECOZAM\Tickets\image copy.png'  No nos deja tampoco subir una matrícula nueva».
+- **L3, diagnóstico con las facturas reales:**
+  - Toda línea negativa es «Promoción 5 cts./litro», clasificada como OTROS (a veces con los km pegados al concepto).
+  - El lector de Moeve calcula importeConIVA (el bruto) pero no lo guarda; la identidad es importeConIVA + dtoTotal(negativo) = importeTotal.
+  - En 32674, 722 de 1030 repostajes tienen una diferencia bruto/neto superior al 5 %; en 117076, 765 de 891.
+  - En la captura del cliente no aparece «Fuera del cotejo», así que trabaja en modo lector propio.
