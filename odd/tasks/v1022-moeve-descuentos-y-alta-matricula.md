@@ -97,3 +97,10 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - Limpieza: modo IA restaurado; préstamo cancelado y vehículo y operario temporal borrados. Las facturas y el ticket se quedan en el entorno de pruebas.
   - Pendiente (S2 en modo IA): `LlmFacturaParser` no extrae el descuento por operación, así que en modo IA el cotejo de Moeve no tiene el importe antes del descuento.
 - **L6 (2026-12-03):** «si , prepara la a» (respuesta a: que la IA extraiga también el descuento por operación).
+- **L7 (2026-12-03), S7 en el entorno de pruebas en modo IA, por la interfaz:**
+  - Factura Moeve sintética `tickets-sinteticos-prueba/factura-moeve-prueba-ia/` (BA72400000990001: 2 tarjetas, 6 líneas, total 253,04).
+  - Importada con IA: 0 avisos y no queda «Fuera del cotejo».
+  - Tickets manuales sin tarjeta + Re-cotejar:
+    - 59,48 € → COTEJADO con la operación 66674 (DIESEL 55,95);
+    - 77,58 € → COTEJADO con la 66677 (DIESEL 72,92), no con el AdBlue de 7,49 € de dos minutos después.
+  - La promoción queda como DESCUENTO.
