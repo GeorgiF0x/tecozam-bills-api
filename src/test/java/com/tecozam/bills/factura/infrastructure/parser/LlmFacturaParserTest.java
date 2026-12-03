@@ -206,6 +206,14 @@ class LlmFacturaParserTest {
     }
 
     @Test
+    @DisplayName("un codigo de proveedor nulo no rompe el lector: se trata como no Moeve")
+    void construirResultado_proveedorNulo_ignoraElDescuento() throws Exception {
+        Operacion op = primeraOperacionCon(new LlmFacturaParser(null, "fake-key", "gpt-4.1-mini"), "-3.527");
+
+        assertThat(op.getDtoTotal()).isNull();
+    }
+
+    @Test
     @DisplayName("Repsol y el resto: el descuento se ignora, el cotejo no cambia")
     void construirResultado_repsol_ignoraElDescuento() throws Exception {
         Operacion op = primeraOperacionCon(parser, "-3.527");

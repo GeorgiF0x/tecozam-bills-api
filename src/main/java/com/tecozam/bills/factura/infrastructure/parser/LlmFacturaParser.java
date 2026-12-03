@@ -68,7 +68,7 @@ public class LlmFacturaParser implements FacturaParser {
         this.codigoProveedor = codigoProveedor;
         this.apiKey = apiKey;
         this.model = model;
-        this.esMoeve = Set.of("MOEVE", "MOEVE_CEPSA", "CEPSA").contains(codigoProveedor);
+        this.esMoeve = codigoProveedor != null && Set.of("MOEVE", "MOEVE_CEPSA", "CEPSA").contains(codigoProveedor);
     }
 
     @Override
