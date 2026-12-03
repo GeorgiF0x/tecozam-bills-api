@@ -168,4 +168,49 @@ class LlmFacturaParserTest {
 
         assertThat(texto).contains("FA-2026-EXCEL").contains("121.5");
     }
+
+    /** Una operacion con el descuento LIS de Moeve (factura real BA72400000032674, tarjeta ...4814). */
+    private Operacion primeraOperacionCon(LlmFacturaParser lector, String dtoTotal) throws Exception {
+        String json = """
+                {
+                  "numFactura": "BA72400000032674", "fecha": "2026-03-31",
+                  "periodoDesde": null, "periodoHasta": null, "vencimiento": null,
+                  "numCuenta": null, "nifCliente": null, "iban": null,
+                  "baseImponible": 0, "totalIva": 0, "totalFactura": 55.95,
+                  "conceptos": [],
+                  "tarjetas": [{ "numTarjeta": "708011008022424814", "alias": "Y0155954M", "conductor": null,
+                    "operaciones": [{ "referencia": null, "fechaHora": "2026-03-04T19:19:43",
+                      "conceptoOriginal": "DIESEL STAR", "conceptoUnificado": "DIESEL",
+                      "establecimiento": "E.S. LOESSA I", "cantidad": 36.36, "precioUnitario": 1.636,
+                      "importeTotal": 55.95, "dtoTotal": %s }] }]
+                }
+                """.formatted(dtoTotal);
+        return lector.construirResultado(mapper.readTree(json)).getTarjetaResumenes().get(0).getOperaciones().get(0);
+    }
+
+    @Test
+    @DisplayName("Moeve: el descuento de cada operacion se guarda en negativo y el cotejo tiene el importe del ticket")
+    void construirResultado_moeve_guardaElDescuento() throws Exception {
+        Operacion op = primeraOperacionCon(new LlmFacturaParser("MOEVE_CEPSA", "fake-key", "gpt-4.1-mini"), "-3.527");
+
+        assertThat(op.getDtoTotal()).isEqualByComparingTo(new BigDecimal("-3.527"));
+        assertThat(op.importeAntesDeDescuento()).isEqualByComparingTo(new BigDecimal("59.477"));
+    }
+
+    @Test
+    @DisplayName("Moeve: si la IA devuelve el descuento en positivo, se guarda en negativo igualmente")
+    void construirResultado_moeve_descuentoPositivoSeNormaliza() throws Exception {
+        Operacion op = primeraOperacionCon(new LlmFacturaParser("MOEVE_CEPSA", "fake-key", "gpt-4.1-mini"), "3.527");
+
+        assertThat(op.getDtoTotal()).isEqualByComparingTo(new BigDecimal("-3.527"));
+    }
+
+    @Test
+    @DisplayName("Repsol y el resto: el descuento se ignora, el cotejo no cambia")
+    void construirResultado_repsol_ignoraElDescuento() throws Exception {
+        Operacion op = primeraOperacionCon(parser, "-3.527");
+
+        assertThat(op.getDtoTotal()).isNull();
+        assertThat(op.importeAntesDeDescuento()).isNull();
+    }
 }

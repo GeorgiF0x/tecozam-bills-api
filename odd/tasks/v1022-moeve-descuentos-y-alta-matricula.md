@@ -21,6 +21,9 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
 - **S5. Alta de matrícula nueva.**
   - Cliente: «No nos deja tampoco subir una matrícula nueva».
   - PWA, «Añadir vehículo nuevo», matrícula 6880NCL, alias «Coche», «Dar de alta y asignar» → «Algo ha fallado en el servidor. Intentalo de nuevo en unos segundos.»
+- **S7. Modo IA (opción A).** Usuario: «si , prepara la a».
+  - La lectura con IA de Moeve extrae también el descuento de cada operación, en negativo en `dtoTotal`, con el importe final en `importeTotal`. Así el cotejo con el importe antes del descuento funciona igual que con el lector propio.
+  - En Repsol y en el resto de proveedores no cambia nada: se ignora el descuento.
 - **S6. Entrega.** Versión 1.0.22 en los tres números, guía para Diego y guía para el departamento.
 
 ## Tasks
@@ -49,6 +52,12 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - `GUIAS/GUIA-ACTUALIZACION-2026-12-03.pdf` (TBM-2026-024, 4 páginas) y `GUIAS/NOVEDADES-2026-12-03.pdf` (2 páginas), sin desbordes.
   - La guía del departamento corrige la anterior: en modo lector propio no hay nada que marcar como revisado.
 - [x] Verificador independiente (puntos de alto riesgo 1 y 3): un bloqueante corregido, ver L4. Revisión RDD (risk+reliability) aprobada y acusada; push a main el 03/12 (api 1052af0, web 72569dd, pwa 99bb7bb).
+
+- [x] T7 (S7): IA de Moeve con `dtoTotal` (esquema, prompt y mapeo). Ruta: inline.
+  - RED: `construirResultado_moeve_guardaElDescuento` y `…descuentoPositivoSeNormaliza`. `…repsol_ignoraElDescuento` fija que Repsol no cambia.
+  - Prueba real con OpenAI sobre la 32674 recortada a las páginas 81-83: esquema estricto aceptado y 45/45 operaciones con descuento; la del cliente da 55,95 con descuento −3,527 (59,477 antes del descuento).
+  - Las «Promoción» salen como DESCUENTO, sin importe antes del descuento.
+  - Suite: 545/545.
 
 ## Log
 
@@ -87,3 +96,4 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
     - Repsol A260737025: 687 operaciones y sin avisos.
   - Limpieza: modo IA restaurado; préstamo cancelado y vehículo y operario temporal borrados. Las facturas y el ticket se quedan en el entorno de pruebas.
   - Pendiente (S2 en modo IA): `LlmFacturaParser` no extrae el descuento por operación, así que en modo IA el cotejo de Moeve no tiene el importe antes del descuento.
+- **L6 (2026-12-03):** «si , prepara la a» (respuesta a: que la IA extraiga también el descuento por operación).

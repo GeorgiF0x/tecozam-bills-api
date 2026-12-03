@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -60,11 +61,14 @@ public class LlmFacturaParser implements FacturaParser {
     private final String codigoProveedor;
     private final String apiKey;
     private final String model;
+    /** Moeve factura el importe tras su descuento de flota y el ticket muestra el de antes: hace falta el descuento. */
+    private final boolean esMoeve;
 
     public LlmFacturaParser(String codigoProveedor, String apiKey, String model) {
         this.codigoProveedor = codigoProveedor;
         this.apiKey = apiKey;
         this.model = model;
+        this.esMoeve = Set.of("MOEVE", "MOEVE_CEPSA", "CEPSA").contains(codigoProveedor);
     }
 
     @Override
@@ -141,7 +145,13 @@ public class LlmFacturaParser implements FacturaParser {
                 + "Es preferible devolver null a adivinar. "
                 + "Para 'conceptoUnificado' de cada concepto/operación, clasifica el texto original a "
                 + "exactamente uno de estos valores: " + Arrays.stream(ConceptoUnificado.values())
-                        .map(Enum::name).collect(Collectors.joining(", ")) + ".";
+                        .map(Enum::name).collect(Collectors.joining(", ")) + ". "
+                + (esMoeve
+                        ? "En cada operación, 'importeTotal' es el IMPORTE FINAL (después del descuento) y "
+                                + "'dtoTotal' el descuento de esa operación en negativo, de la columna COND. ESPEC. "
+                                + "(por ejemplo 'LIS -3,527' → -3.527); null si la operación no tiene descuento. "
+                                + "Las líneas de promoción (p. ej. 'Promoción 5 cts./litro') son conceptoUnificado DESCUENTO."
+                        : "Devuelve siempre null en 'dtoTotal'.");
 
         StringBuilder userContent = new StringBuilder();
         userContent.append("=== TEXTO DE LA FACTURA ===\n").append(textoFactura);
@@ -246,9 +256,10 @@ public class LlmFacturaParser implements FacturaParser {
         nullableNumber(opProps, "cantidad");
         nullableNumber(opProps, "precioUnitario");
         opProps.putObject("importeTotal").put("type", "number");
+        nullableNumber(opProps, "dtoTotal");
         operacionItem.putArray("required").add("referencia").add("fechaHora").add("conceptoOriginal")
                 .add("conceptoUnificado").add("establecimiento").add("cantidad").add("precioUnitario")
-                .add("importeTotal");
+                .add("importeTotal").add("dtoTotal");
 
         ObjectNode tarjetaItem = MAPPER.createObjectNode();
         tarjetaItem.put("type", "object");
@@ -353,6 +364,8 @@ public class LlmFacturaParser implements FacturaParser {
                         .cantidad(decimal(o, "cantidad"))
                         .precioUnitario(decimal(o, "precioUnitario"))
                         .importeTotal(decimal(o, "importeTotal"))
+                        // Siempre en negativo, como el lector propio de Moeve (ver Operacion.importeAntesDeDescuento)
+                        .dtoTotal(esMoeve && decimal(o, "dtoTotal") != null ? decimal(o, "dtoTotal").abs().negate() : null)
                         .tarjetaResumen(tr)
                         .build();
                 tr.getOperaciones().add(op);
