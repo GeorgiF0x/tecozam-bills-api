@@ -5,6 +5,8 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -108,12 +110,36 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), request, null);
     }
 
+    /** JSON mal formado, fecha con otro formato o valor de enumerado que no existe. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleNotReadable(
+            HttpMessageNotReadableException ex, WebRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST,
+                "La petición no tiene un formato válido: revisa las fechas, los números y los valores elegidos.",
+                request, null);
+    }
+
+    /** Parametro de la URL con un tipo que no corresponde (p. ej. un texto donde va un numero). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, WebRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST,
+                "El valor de «" + ex.getName() + "» no es válido.", request, null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(
             Exception ex, WebRequest request) {
         String path = "";
         if (request instanceof ServletWebRequest servletRequest) {
             path = servletRequest.getRequest().getRequestURI();
+        }
+        // Excepciones de Spring MVC que ya traen su 4xx (ruta inexistente,
+        // metodo no permitido, falta un parametro...): error del cliente, no 500
+        if (ex instanceof org.springframework.web.ErrorResponse mvc && mvc.getStatusCode().is4xxClientError()) {
+            HttpStatus status = HttpStatus.valueOf(mvc.getStatusCode().value());
+            log.warn("Peticion no valida en {}: {}", path, ex.getMessage());
+            return buildResponse(status, mensajeCliente(status), request, null);
         }
         // Sin este log, cualquier excepción no controlada era invisible en
         // producción: el body solo dice "Error interno del servidor" y no
@@ -128,6 +154,15 @@ public class GlobalExceptionHandler {
     }
 
     // ── Private helpers ──────────────────────────────────────────────
+
+    private static String mensajeCliente(HttpStatus status) {
+        return switch (status) {
+            case NOT_FOUND -> "No existe lo que se ha pedido.";
+            case METHOD_NOT_ALLOWED -> "Esta operación no está permitida aquí.";
+            case UNSUPPORTED_MEDIA_TYPE -> "El tipo de archivo o de contenido no es válido.";
+            default -> "La petición no es válida: falta un dato o tiene un valor no válido.";
+        };
+    }
 
     private ResponseEntity<ErrorResponse> buildResponse(
             HttpStatus status, String message, WebRequest request,

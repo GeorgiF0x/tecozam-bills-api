@@ -61,7 +61,13 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - Prueba real con OpenAI sobre la 32674 recortada a las páginas 81-83: esquema estricto aceptado y 45/45 operaciones con descuento; la del cliente da 55,95 con descuento −3,527 (59,477 antes del descuento).
   - Las «Promoción» salen como DESCUENTO, sin importe antes del descuento.
   - Suite: 545/545.
-- [ ] T8 (S8): recorte a la longitud de columna en los textos que vienen de fuera, y mensaje genérico en los 500 de OCR. Ruta: inline.
+- [x] T8 (S8): recorte a la longitud de columna en los textos que vienen de fuera, y mensaje genérico en los 500 de OCR. Ruta: inline. Commit 55dc39e.
+  - RED: `TextosLargosIT` (en la BD de desarrollo y en la de Flyway) y `TicketControllerOcrErrorTest`.
+  - Real en 8091: ticket por OCR con estación de 169 y producto de 168 caracteres → 200, guardado con 150.
+  - Suite: 549/549 en desarrollo y en Flyway.
+- [x] T9 (S8): las peticiones mal formadas (JSON, fecha, enumerado, tipo de parámetro, parámetro que falta, ruta que no existe, método no permitido) devolvían 500; ahora dan 400, 404 o 405 con mensaje. Ruta: inline.
+  - RED: `ErroresDePeticionIT`, 3/3 a 500.
+  - Sondeo real en 8091: los 8 casos con su 4xx y mensaje, y un ticket válido sigue dando 201.
 
 ## Log
 
