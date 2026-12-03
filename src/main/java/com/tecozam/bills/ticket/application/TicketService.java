@@ -397,6 +397,18 @@ public class TicketService {
             aGuardar.add(ticket);
         }
 
+        // Incidencias de precio puestas por el cotejo antes de comparar con el
+        // importe antes del descuento (Moeve, v1.0.22): si ya cuadran, cotejadas
+        for (Ticket ticket : ticketRepository.findIncidenciasPrecioNoConcuerda()) {
+            if (ticket.getResueltoEn() == null && esObservacionAutomatica(ticket.getObservaciones())
+                    && detectarDiscrepancia(ticket, ticket.getOperacionCotejada()) == null) {
+                ticket.setEstadoCotejo("COTEJADO");
+                limpiarIncidenciaAutomatica(ticket);
+                cotejados++;
+                aGuardar.add(ticket);
+            }
+        }
+
         ticketRepository.saveAll(aGuardar);
         log.info("Cotejo completado: cotejados={}, sinCoincidencia={}, multiples={}, incidencias={}",
                 cotejados, sinCoincidencia, multiples, incidencias);
@@ -496,12 +508,12 @@ public class TicketService {
         // credito), dividir por un numero negativo invierte el signo de la
         // fraccion entera y el chequeo nunca saltaba pasase lo que pasase
         // (bug real, no detectado en datos actuales pero posible).
-        if (ticket.getImporteTotal() != null && operacion.getImporteTotal() != null) {
-            double ticketAmt = ticket.getImporteTotal().doubleValue();
-            double opAmt = operacion.getImporteTotal().doubleValue();
-            if (opAmt != 0 && Math.abs(ticketAmt - opAmt) / Math.abs(opAmt) > 0.05) {
-                return "PRECIO_NO_CONCUERDA";
-            }
+        // El ticket puede traer el importe antes del descuento de flota (Moeve
+        // factura el de despues): basta con que cuadre con uno de los dos.
+        if (ticket.getImporteTotal() != null && operacion.getImporteTotal() != null
+                && difiereMasDe5(ticket.getImporteTotal(), operacion.getImporteTotal())
+                && difiereMasDe5(ticket.getImporteTotal(), operacion.importeAntesDeDescuento())) {
+            return "PRECIO_NO_CONCUERDA";
         }
 
         // Liters check: >10% difference. Mismo razonamiento que el importe.
@@ -523,6 +535,15 @@ public class TicketService {
         }
 
         return null; // No discrepancy
+    }
+
+    /** Mas de un 5% sobre el importe de la operacion; sin importe de la operacion no se puede descartar. */
+    private static boolean difiereMasDe5(BigDecimal importeTicket, BigDecimal importeOperacion) {
+        if (importeOperacion == null) {
+            return true;
+        }
+        double opAmt = importeOperacion.doubleValue();
+        return opAmt != 0 && Math.abs(importeTicket.doubleValue() - opAmt) / Math.abs(opAmt) > 0.05;
     }
 
     /**
@@ -694,7 +715,9 @@ public class TicketService {
         if (op.getImporteTotal() == null || ticket.getImporteTotal() == null) {
             return BigDecimal.valueOf(Long.MAX_VALUE);
         }
-        return op.getImporteTotal().subtract(ticket.getImporteTotal()).abs();
+        BigDecimal diff = op.getImporteTotal().subtract(ticket.getImporteTotal()).abs();
+        BigDecimal antesDeDescuento = op.importeAntesDeDescuento();
+        return antesDeDescuento == null ? diff : diff.min(antesDeDescuento.subtract(ticket.getImporteTotal()).abs());
     }
 
     private String describeDiscrepancia(String tipo, Ticket ticket, Operacion op) {

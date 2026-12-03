@@ -35,6 +35,11 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Query("SELECT t FROM Ticket t WHERE t.estadoCotejo IN :estados AND t.eliminadoEn IS NULL")
     List<Ticket> findByEstadoCotejoIn(@Param("estados") List<String> estados);
 
+    /** Incidencias de precio con la operacion ya vinculada, para reevaluarlas en el cotejo. */
+    @Query("SELECT t FROM Ticket t JOIN FETCH t.operacionCotejada WHERE t.estadoCotejo = 'INCIDENCIA' " +
+            "AND t.tipoIncidencia = 'PRECIO_NO_CONCUERDA' AND t.eliminadoEn IS NULL")
+    List<Ticket> findIncidenciasPrecioNoConcuerda();
+
     /**
      * Candidatos para vincular manualmente a una operacion: da igual el
      * estadoCotejo exacto (PENDIENTE, SIN_COINCIDENCIA, MULTIPLE o INCIDENCIA

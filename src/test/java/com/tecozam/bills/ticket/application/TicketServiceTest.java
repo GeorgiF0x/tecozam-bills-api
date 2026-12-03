@@ -450,6 +450,82 @@ class TicketServiceTest {
         assertThat(ticket.getTipoIncidencia()).isEqualTo("PRECIO_NO_CONCUERDA");
     }
 
+    /** Factura real Moeve BA72400000032674, tarjeta ...4814: 36,36 L x 1,636 = 59,48, descuento LIS -3,527, final 55,95. */
+    private Operacion operacionMoeve4814() {
+        return Operacion.builder()
+                .fechaHora(LocalDateTime.of(2026, 3, 4, 19, 19, 43))
+                .importeTotal(new BigDecimal("55.95"))
+                .dtoTotal(new BigDecimal("-3.527"))
+                .cantidad(new BigDecimal("36.36"))
+                .establecimiento("E.S. LOESSA I")
+                .build();
+    }
+
+    private Ticket ticketMoeve4814() {
+        return Ticket.builder()
+                .estadoCotejo("PENDIENTE")
+                .fechaHora(LocalDateTime.of(2026, 3, 4, 19, 20, 10))
+                .importeTotal(new BigDecimal("59.48"))
+                .numTarjeta4ultimos("4814")
+                .build();
+    }
+
+    @Test
+    @DisplayName("cotejarPendientes coteja un ticket Moeve con la operacion aunque la factura traiga el importe tras el descuento de flota: el ticket muestra el de antes (caso real: ticket 59,48 vs factura 32674 55,95)")
+    void cotejarPendientes_moeveCuadraConElImporteAntesDelDescuento() {
+        Ticket ticket = ticketMoeve4814();
+        Operacion operacion = operacionMoeve4814();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("4814"))).thenReturn(List.of(operacion));
+
+        var resultado = service.cotejarPendientes();
+
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getTipoIncidencia()).isNull();
+        assertThat(resultado.cotejados()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("cotejarPendientes pasa a COTEJADO una incidencia automatica 'precio no concuerda' que ya cuadra con el importe antes del descuento, y limpia el tipo y la observacion")
+    void cotejarPendientes_reevaluaPrecioNoConcuerdaAutomatica() {
+        Operacion operacion = operacionMoeve4814();
+        Ticket ticket = ticketMoeve4814();
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("Auto-detectado: Importe ticket: 59,48€ vs operación: 55,95€ (diferencia >5%)");
+        ticket.setOperacionCotejada(operacion);
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+
+        var resultado = service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+        assertThat(ticket.getTipoIncidencia()).isNull();
+        assertThat(ticket.getObservaciones()).isNull();
+        assertThat(resultado.cotejados()).isEqualTo(1);
+        verify(ticketRepository).saveAll(List.of(ticket));
+    }
+
+    @Test
+    @DisplayName("cotejarPendientes no toca una incidencia 'precio no concuerda' que ya ha revisado una persona")
+    void cotejarPendientes_noReevaluaPrecioRevisadoPorUnaPersona() {
+        Ticket ticket = ticketMoeve4814();
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("El gestor lo esta revisando con la gasolinera");
+        ticket.setOperacionCotejada(operacionMoeve4814());
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("PRECIO_NO_CONCUERDA");
+    }
+
     @Test
     @DisplayName("cotejarPendientes descarta el cargo anulado y su anulacion: coteja con el cargo bueno (factura real A260737025, tarjeta ...3556) — antes quedaba MULTIPLE")
     void cotejarPendientes_descartaCargoAnuladoYCotejaConElBueno() {

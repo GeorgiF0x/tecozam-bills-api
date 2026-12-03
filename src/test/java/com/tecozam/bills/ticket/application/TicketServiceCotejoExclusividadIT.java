@@ -103,6 +103,67 @@ class TicketServiceCotejoExclusividadIT {
         assertThat(ticket.getOperacionCotejada()).isEqualTo(bueno);
     }
 
+    /** Operacion Moeve real (factura BA72400000032674): 59,48 antes del descuento LIS -3,527, final 55,95. */
+    private Operacion operacionMoeve(LocalDateTime fecha, String prefijoTarjeta) {
+        String numero = prefijoTarjeta + String.format("%010d", System.nanoTime() % 10_000_000_000L);
+        Proveedor proveedor = proveedorRepository.save(Proveedor.builder()
+                .codigo("TEST-MOEVE-" + System.nanoTime()).nombre("Proveedor test Moeve").activo(true).build());
+        Factura factura = facturaRepository.save(Factura.builder()
+                .proveedor(proveedor).numFactura("TEST-MOEVE").build());
+        TarjetaResumen resumen = tarjetaResumenRepository.save(TarjetaResumen.builder()
+                .factura(factura).numTarjeta(numero).build());
+        return operacionRepository.save(Operacion.builder()
+                .tarjetaResumen(resumen).factura(factura)
+                .establecimiento("E.S. LOESSA I")
+                .conceptoUnificado("DIESEL")
+                .fechaHora(fecha)
+                .cantidad(new BigDecimal("36.36"))
+                .dtoTotal(new BigDecimal("-3.527"))
+                .importeTotal(new BigDecimal("55.95"))
+                .build());
+    }
+
+    private Ticket ticketMoeve(String estado, LocalDateTime fechaHora) {
+        return Ticket.builder()
+                .origen("MANUAL")
+                .estacion("E.S. LOESSA I")
+                .fechaHora(fechaHora)
+                .importeTotal(new BigDecimal("59.48"))
+                .estadoCotejo(estado)
+                .build();
+    }
+
+    @Test
+    @DisplayName("un ticket sin tarjeta se coteja por importe aunque la factura Moeve traiga el importe tras el descuento (busqueda por importe contra SQL Server real)")
+    void ticketSinTarjetaCotejaConElImporteAntesDelDescuento() {
+        LocalDateTime fecha = LocalDateTime.of(2031, 5, 4, 19, 19, 43);
+        Operacion operacion = operacionMoeve(fecha, "70801197");
+        Ticket ticket = ticketRepository.save(ticketMoeve("PENDIENTE", fecha.plusSeconds(27)));
+
+        ticketService.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+    }
+
+    @Test
+    @DisplayName("una incidencia automatica 'precio no concuerda' que ya cuadra con el importe antes del descuento pasa a COTEJADO al re-cotejar")
+    void incidenciaDePrecioAutomaticaSeReevalua() {
+        LocalDateTime fecha = LocalDateTime.of(2031, 6, 4, 19, 19, 43);
+        Operacion operacion = operacionMoeve(fecha, "70801196");
+        Ticket ticket = ticketMoeve("INCIDENCIA", fecha.plusSeconds(27));
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("Auto-detectado: Importe ticket: 59,48€ vs operación: 55,95€ (diferencia >5%)");
+        ticket.setOperacionCotejada(operacion);
+        ticket = ticketRepository.save(ticket);
+
+        ticketService.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getTipoIncidencia()).isNull();
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+    }
+
     private Operacion operacion(TarjetaResumen resumen, Factura factura, LocalDateTime fecha, String importe) {
         return Operacion.builder()
                 .tarjetaResumen(resumen).factura(factura)
