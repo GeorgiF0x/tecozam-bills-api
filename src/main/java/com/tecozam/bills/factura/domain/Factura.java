@@ -16,6 +16,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import com.tecozam.bills.shared.domain.Textos;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -135,8 +136,16 @@ public class Factura {
     @Builder.Default
     private List<Operacion> operaciones = new ArrayList<>();
 
+    // Datos del cliente que lee la IA: longitudes de la BD del cliente (Flyway), ver Textos
+    private void recortarTextos() {
+        nifCliente = Textos.recortar(nifCliente, 20);
+        numCuenta = Textos.recortar(numCuenta, 50);
+        nombreCliente = Textos.recortar(nombreCliente, 200);
+    }
+
     @PrePersist
     protected void onPrePersist() {
+        recortarTextos();
         this.creadoEn = LocalDateTime.now();
         this.modificadoEn = LocalDateTime.now();
         String currentUser = resolveCurrentUser();
@@ -148,6 +157,7 @@ public class Factura {
 
     @PreUpdate
     protected void onPreUpdate() {
+        recortarTextos();
         this.modificadoEn = LocalDateTime.now();
         this.modificadoPor = resolveCurrentUser();
     }

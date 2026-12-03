@@ -12,6 +12,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import com.tecozam.bills.shared.domain.Textos;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PrePersist;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -56,4 +59,12 @@ public class TarjetaResumen {
     @OneToMany(mappedBy = "tarjetaResumen", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Operacion> operaciones = new ArrayList<>();
+
+    // Textos de OCR/IA/lector: longitudes de la BD del cliente (Flyway), ver Textos
+    @PrePersist
+    @PreUpdate
+    private void recortarTextos() {
+        alias = Textos.recortar(alias, 100);
+        conductor = Textos.recortar(conductor, 200);
+    }
 }

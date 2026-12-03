@@ -9,6 +9,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import com.tecozam.bills.shared.domain.Textos;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PrePersist;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -95,4 +98,14 @@ public class TicketLinea {
     /** Ruta/URL de la foto de origen (T3: ya se persiste, antes se descartaba). */
     @Column(name = "foto_url", length = 500)
     private String fotoUrl;
+
+    // Textos de OCR/IA/lector: longitudes de la BD del cliente (Flyway), ver Textos
+    @PrePersist
+    @PreUpdate
+    private void recortarTextos() {
+        estacion = Textos.recortar(estacion, 255);
+        producto = Textos.recortar(producto, 255);
+        numRecibo = Textos.recortar(numRecibo, 255);
+        matricula = Textos.recortar(matricula, 255);
+    }
 }

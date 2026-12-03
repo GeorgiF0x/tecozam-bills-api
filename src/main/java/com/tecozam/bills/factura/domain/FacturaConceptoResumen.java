@@ -9,6 +9,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import com.tecozam.bills.shared.domain.Textos;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PrePersist;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -52,4 +55,12 @@ public class FacturaConceptoResumen {
 
     @Column(name = "importe", precision = 12, scale = 2)
     private BigDecimal importe;
+
+    // Textos de OCR/IA/lector: longitudes de la BD del cliente (Flyway), ver Textos
+    @PrePersist
+    @PreUpdate
+    private void recortarTextos() {
+        conceptoOriginal = Textos.recortar(conceptoOriginal, 200);
+        conceptoUnificado = Textos.recortar(conceptoUnificado, 30);
+    }
 }

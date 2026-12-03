@@ -14,6 +14,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import com.tecozam.bills.shared.domain.Textos;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PrePersist;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -150,4 +153,17 @@ public class Ticket extends BaseEntity {
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<TicketLinea> lineas = new ArrayList<>();
+
+    // Textos de OCR/IA/lector: longitudes de la BD del cliente (Flyway), ver Textos
+    @PrePersist
+    @PreUpdate
+    private void recortarTextos() {
+        estacion = Textos.recortar(estacion, 150);
+        concepto = Textos.recortar(concepto, 150);
+        producto = Textos.recortar(producto, 100);
+        numRecibo = Textos.recortar(numRecibo, 50);
+        direccion = Textos.recortar(direccion, 250);
+        matricula = Textos.recortar(matricula, 20);
+        nifEstacion = Textos.recortar(nifEstacion, 20);
+    }
 }

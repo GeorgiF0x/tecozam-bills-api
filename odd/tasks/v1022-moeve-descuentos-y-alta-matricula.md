@@ -24,6 +24,9 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
 - **S7. Modo IA (opción A).** Usuario: «si , prepara la a».
   - La lectura con IA de Moeve extrae también el descuento de cada operación, en negativo en `dtoTotal`, con el importe final en `importeTotal`. Así el cotejo con el importe antes del descuento funciona igual que con el lector propio.
   - En Repsol y en el resto de proveedores no cambia nada: se ignora el descuento.
+- **S8. Sin errores de servidor.** Usuario: «antes de enviarles anda quiero asegurarme de que no haya mas errores de servidor».
+  - Revisar contra un esquema como el del cliente: CHECK, UNIQUE, NOT NULL y longitudes.
+  - Corregir los 500 que aparezcan. Confirmado: un ticket por OCR con un texto más largo que la columna (tickets.concepto 150) da 500, y la respuesta devuelve la sentencia SQL.
 - **S6. Entrega.** Versión 1.0.22 en los tres números, guía para Diego y guía para el departamento.
 
 ## Tasks
@@ -58,6 +61,7 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
   - Prueba real con OpenAI sobre la 32674 recortada a las páginas 81-83: esquema estricto aceptado y 45/45 operaciones con descuento; la del cliente da 55,95 con descuento −3,527 (59,477 antes del descuento).
   - Las «Promoción» salen como DESCUENTO, sin importe antes del descuento.
   - Suite: 545/545.
+- [ ] T8 (S8): recorte a la longitud de columna en los textos que vienen de fuera, y mensaje genérico en los 500 de OCR. Ruta: inline.
 
 ## Log
 
@@ -104,3 +108,9 @@ Tests: JUnit/Mockito (`./mvnw test`), IT contra `tecozam-mssql-dev`, E2E real en
     - 59,48 € → COTEJADO con la operación 66674 (DIESEL 55,95);
     - 77,58 € → COTEJADO con la 66677 (DIESEL 72,92), no con el AdBlue de 7,49 € de dos minutos después.
   - La promoción queda como DESCUENTO.
+- **L8 (2026-12-03), auditoría de errores de servidor contra el esquema de Flyway:**
+  - Las 14 CHECK coinciden con lo que escribe el código.
+  - Los índices únicos tienen todos su comprobación previa (sin `@SQLRestriction`), así que dan 409.
+  - Suite contra `tecozam_flyway`: 546/546. Los 12 errores eran un choque de datos de prueba y pasan al limpiar.
+  - Diferencias de longitud entre Flyway y Hibernate en tickets, operaciones, tarjeta_resumenes, facturas y conceptos.
+  - Prueba real: POST /tickets/ocr-validado con un producto de 168 caracteres → 500 «String or binary data would be truncated … column 'concepto'», y el cuerpo incluye el SQL.

@@ -205,9 +205,10 @@ public class TicketController {
 
             return ResponseEntity.ok(Map.of("lineas", lineas));
         } catch (Exception e) {
+            // El detalle (SQL, trazas) solo al log: no se le enseña a la App
             log.error("[OCR-PREVIEW] Exception: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(Map.of(
-                    "error", "Error al procesar preview OCR: " + e.getMessage()
+                    "error", "No se pudo leer el ticket. Inténtalo de nuevo y, si sigue fallando, avisa a tu gestor."
             ));
         }
     }
@@ -252,9 +253,10 @@ public class TicketController {
             }
 
         } catch (Exception e) {
+            // El detalle (SQL, trazas) solo al log: no se le enseña a la App
             log.error("[OCR-VALIDADO] Exception: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(Map.of(
-                    "error", "Error al procesar OCR validado: " + e.getMessage()
+                    "error", "No se pudo guardar el ticket. Inténtalo de nuevo y, si sigue fallando, avisa a tu gestor."
             ));
         }
     }

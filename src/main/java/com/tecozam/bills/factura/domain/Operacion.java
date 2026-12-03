@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import com.tecozam.bills.shared.domain.Textos;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -105,17 +106,14 @@ public class Operacion {
         return null;
     }
 
+    // Longitudes de la BD del cliente (Flyway), no las 500 de @Column
     @PrePersist
     @PreUpdate
     private void truncateFields() {
-        referencia = truncate(referencia, 500);
-        conceptoOriginal = truncate(conceptoOriginal, 500);
-        conceptoUnificado = truncate(conceptoUnificado, 500);
-        establecimiento = truncate(establecimiento, 500);
-        observaciones = truncate(observaciones, 500);
-    }
-
-    private static String truncate(String s, int maxLen) {
-        return s != null && s.length() > maxLen ? s.substring(0, maxLen) : s;
+        referencia = Textos.recortar(referencia, 100);
+        conceptoOriginal = Textos.recortar(conceptoOriginal, 200);
+        conceptoUnificado = Textos.recortar(conceptoUnificado, 30);
+        establecimiento = Textos.recortar(establecimiento, 200);
+        observaciones = Textos.recortar(observaciones, 100);
     }
 }
