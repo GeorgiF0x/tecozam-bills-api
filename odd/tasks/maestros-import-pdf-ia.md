@@ -230,4 +230,8 @@ Ficha creada 2026-11-23. Repriorizada el mismo día: entrega mañana
 (2026-11-24) de T0 + T1 + T2-T4 primero por el deadline, luego T5-T6
 añadidos tras confirmar con el usuario que quería completar los 5 maestros.
 **Las 7 tareas hechas y verificadas (tests + manual) el mismo día.**
-Pendiente: decisión de pushear/desplegar (nada se ha pusheado todavía).
+Pusheado a `main` en ambos repos (backend 2 commits, frontend 2 commits).
+Guías actualizadas: `GUIAS/GUIA-ACTUALIZACION-2026-11-23.pdf` (v1.0.19 · REF
+TBM-2026-021, técnica) y `GUIAS/NOVEDADES-2026-11-23.pdf` (no técnica).
+Pendiente: despliegue manual en el servidor real de Tecozam (sin
+migraciones esta vez, solo rebuild+restart del contenedor).
