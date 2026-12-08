@@ -49,7 +49,7 @@ public class TicketController {
     private String n8nWebhookBaseUrl;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR', 'CONSULTA')")
     @Operation(summary = "Listar tickets", description = "Obtiene todos los tickets, opcionalmente filtrados por estado de cotejo")
     public ResponseEntity<List<TicketDTO>> findAll(
             @RequestParam(required = false) String estadoCotejo) {
@@ -163,6 +163,14 @@ public class TicketController {
     public ResponseEntity<TicketDTO> vincularOperacion(@PathVariable Long id, @PathVariable Long operacionId) {
         TicketDTO updated = ticketService.vincularOperacion(id, operacionId);
         return ResponseEntity.ok(updated);
+    }
+
+    @PatchMapping("/{id}/desvincular")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR')")
+    @Operation(summary = "Desvincular operación",
+            description = "Quita la operación cotejada, deja el ticket en PENDIENTE sin la incidencia automática y lo devuelve")
+    public ResponseEntity<TicketDTO> desvincular(@PathVariable Long id) {
+        return ResponseEntity.ok(ticketService.desvincular(id));
     }
 
     @PatchMapping("/{id}/resolver")

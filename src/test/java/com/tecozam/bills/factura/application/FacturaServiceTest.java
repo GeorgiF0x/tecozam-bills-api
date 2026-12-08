@@ -66,7 +66,8 @@ class FacturaServiceTest {
     void setUp() {
         service = new FacturaService(facturaRepository, proveedorRepository, tarjetaRepository,
                 tarjetaAsignacionRepository, parserFactory, fileStorageService, ticketService,
-                facturaImportValidator, configuracionImportService, reclasificarTarjetasAViatService);
+                facturaImportValidator, configuracionImportService, reclasificarTarjetasAViatService,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
 
         proveedor = new Proveedor();
         proveedor.setId(1L);
@@ -161,6 +162,30 @@ class FacturaServiceTest {
         assertThat(captor.getValue()).isSameAs(propio.getFactura());
         assertThat(captor.getValue().isRequiereRevisionManual()).isFalse();
         assertThat(response.operacionesImportadas()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("B13: modo IA con la lectura del lector propio: sus avisos son informativos, como en modo lector propio, y la factura no sale del cotejo")
+    void importar_iaNoCuadra_usaLectorPropio_avisosNoBloqueanElCotejo() throws Exception {
+        modoIaConLectorPropio();
+        FacturaParseResult ia = facturaParseResultConUnaOperacion();
+        FacturaParseResult propio = facturaParseResultConUnaOperacion();
+        // Distinta de la de la IA: Factura usa equals de Lombok y los stubs se pisarian
+        propio.getFactura().getTarjetaResumenes().get(0).getOperaciones().add(
+                Operacion.builder().fechaHora(LocalDateTime.now()).importeTotal(new BigDecimal("10.00")).build());
+        when(lectorIa.parse(any(), any())).thenReturn(ia);
+        when(lectorPropio.parse(any(), any())).thenReturn(propio);
+        when(facturaImportValidator.cuadraConTotal(ia.getFactura())).thenReturn(false);
+        when(facturaImportValidator.cuadraConTotal(propio.getFactura())).thenReturn(true);
+        when(facturaImportValidator.validar(any(Factura.class))).thenReturn(List.of("aviso del lector propio"));
+
+        ImportarFacturaResponse response = service.importar(1L, pdfFile(), null);
+
+        ArgumentCaptor<Factura> captor = ArgumentCaptor.forClass(Factura.class);
+        verify(facturaRepository).save(captor.capture());
+        assertThat(captor.getValue()).isSameAs(propio.getFactura());
+        assertThat(captor.getValue().isRequiereRevisionManual()).isFalse();
+        assertThat(response.avisos()).containsExactly("aviso del lector propio");
     }
 
     @Test

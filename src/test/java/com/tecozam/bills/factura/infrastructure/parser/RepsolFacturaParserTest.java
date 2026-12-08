@@ -405,4 +405,20 @@ class RepsolFacturaParserTest {
         assertThat(avisos).noneMatch(a -> a.contains("fuera de rango plausible"));
         assertThat(avisos).noneMatch(a -> a.contains("no cuadra con cantidad x precio"));
     }
+    @Test
+    @DisplayName("B12: periodo que cruza de año («16/12/2026 AL 15/01/2027»): el 28/12 es de 2026 y el 10/01 de 2027 — antes el 28/12 salia como 28/12/2027 y no cotejaba")
+    void parseOperacionesPeriodoQueCruzaDeAnio() throws IOException {
+        List<String> lines = List.of(
+                "Nº de Tarjeta 7078 8336 5167 1188 Nº de Matrícula DUMITRU Conductor",
+                "1855776 28/12 14:44 DIESEL E+ NEOTECH (L) E.S. OIARTZUN GI 636 P.K. 88.390 47,93 1,70900 1,70900 81,91 14,00 6,71 75,20 TF",
+                "1776349 10/01 10:46 DIESEL E+ NEOTECH (L) E.S. GUREGAS MIRAMON POL. 45,62 1,70900 1,70900 77,96 14,00 6,39 71,57");
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+
+        parser.parseOperaciones(lines, tarjetas, java.time.LocalDate.of(2027, 1, 15));
+
+        List<Operacion> ops = tarjetas.get(0).getOperaciones();
+        assertThat(ops).hasSize(2);
+        assertThat(ops.get(0).getFechaHora()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 28, 14, 44));
+        assertThat(ops.get(1).getFechaHora()).isEqualTo(java.time.LocalDateTime.of(2027, 1, 10, 10, 46));
+    }
 }

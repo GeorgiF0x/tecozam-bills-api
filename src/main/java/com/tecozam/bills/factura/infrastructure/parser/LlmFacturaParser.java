@@ -63,12 +63,19 @@ public class LlmFacturaParser implements FacturaParser {
     private final String model;
     /** Moeve factura el importe tras su descuento de flota y el ticket muestra el de antes: hace falta el descuento. */
     private final boolean esMoeve;
+    /** Repsol tambien: descuenta 0,14 €/L y el ticket muestra el importe de surtidor (v1.0.23, ticket #554). */
+    private final boolean esRepsol;
+
+    /** Conceptos con litros de verdad; en el resto la cantidad es el importe repetido (igual que los lectores propios). */
+    private static final Set<String> CONCEPTOS_CON_LITROS = Set.of(
+            ConceptoUnificado.DIESEL.name(), ConceptoUnificado.GASOLINA.name(), ConceptoUnificado.ADBLUE.name());
 
     public LlmFacturaParser(String codigoProveedor, String apiKey, String model) {
         this.codigoProveedor = codigoProveedor;
         this.apiKey = apiKey;
         this.model = model;
         this.esMoeve = codigoProveedor != null && Set.of("MOEVE", "MOEVE_CEPSA", "CEPSA").contains(codigoProveedor);
+        this.esRepsol = codigoProveedor != null && Set.of("REPSOL", "SOLRED").contains(codigoProveedor);
     }
 
     @Override
@@ -151,6 +158,11 @@ public class LlmFacturaParser implements FacturaParser {
                                 + "'dtoTotal' el descuento de esa operación en negativo, de la columna COND. ESPEC. "
                                 + "(por ejemplo 'LIS -3,527' → -3.527); null si la operación no tiene descuento. "
                                 + "Las líneas de promoción (p. ej. 'Promoción 5 cts./litro') son conceptoUnificado DESCUENTO."
+                        : esRepsol
+                        ? "En cada operación, 'importeTotal' es el IMPORTE TOTAL final (después del descuento) y "
+                                + "'dtoTotal' el descuento total en euros de esa operación, de la columna 'Dto. tot. Total €' "
+                                + "(cumple importe - dtoTotal = importeTotal; por ejemplo 81,91 - 6,71 = 75,20 → 6.71); "
+                                + "null si la operación no tiene descuento."
                         : "Devuelve siempre null en 'dtoTotal'.");
 
         StringBuilder userContent = new StringBuilder();
@@ -355,17 +367,20 @@ public class LlmFacturaParser implements FacturaParser {
                     .build();
 
             for (JsonNode o : t.path("operaciones")) {
+                BigDecimal dto = decimal(o, "dtoTotal");
                 Operacion op = Operacion.builder()
                         .referencia(text(o, "referencia"))
                         .fechaHora(dateTime(o, "fechaHora"))
                         .conceptoOriginal(text(o, "conceptoOriginal"))
                         .conceptoUnificado(text(o, "conceptoUnificado"))
                         .establecimiento(text(o, "establecimiento"))
-                        .cantidad(decimal(o, "cantidad"))
+                        // Una TIENDA o un PEAJE con el importe en la columna de cantidad daban LITROS_NO_COINCIDEN
+                        .cantidad(CONCEPTOS_CON_LITROS.contains(text(o, "conceptoUnificado")) ? decimal(o, "cantidad") : null)
                         .precioUnitario(decimal(o, "precioUnitario"))
                         .importeTotal(decimal(o, "importeTotal"))
-                        // Siempre en negativo, como el lector propio de Moeve (ver Operacion.importeAntesDeDescuento)
-                        .dtoTotal(esMoeve && decimal(o, "dtoTotal") != null ? decimal(o, "dtoTotal").abs().negate() : null)
+                        // Con el mismo signo que el lector propio de cada uno: Moeve en negativo, Repsol en positivo
+                        // (Operacion.importeAntesDeDescuento usa el valor absoluto)
+                        .dtoTotal(dto == null ? null : esMoeve ? dto.abs().negate() : esRepsol ? dto.abs() : null)
                         .tarjetaResumen(tr)
                         .build();
                 tr.getOperaciones().add(op);

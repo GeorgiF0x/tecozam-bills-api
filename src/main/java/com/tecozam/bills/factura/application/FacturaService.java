@@ -25,8 +25,13 @@ import com.tecozam.bills.ticket.application.TicketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
@@ -48,6 +53,7 @@ public class FacturaService {
     private final FacturaImportValidator facturaImportValidator;
     private final ConfiguracionImportService configuracionImportService;
     private final ReclasificarTarjetasAViatService reclasificarTarjetasAViatService;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * Importa una factura (PDF o Excel) y opcionalmente un extracto PDF, para
@@ -92,11 +98,11 @@ public class FacturaService {
         // 4. Parsear
         boolean modoLlmActivo = configuracionImportService.obtener().modoLlmActivo();
         MultipartFile extracto = tieneExtracto ? extractoPdf : null;
-        FacturaParseResult result = modoLlmActivo
+        Lectura lectura = modoLlmActivo
                 ? parsearConIaYRespaldo(proveedor, facturaPdf, extracto)
-                : parsear(parserFactory.getParser(proveedor.getCodigo(), false), proveedor, facturaPdf, extracto);
+                : new Lectura(parsear(parserFactory.getParser(proveedor.getCodigo(), false), proveedor, facturaPdf, extracto), false);
 
-        Factura factura = result.getFactura();
+        Factura factura = lectura.resultado().getFactura();
         factura.setProveedor(proveedor);
         factura.setNombreCliente("TECOZAM SERVICIOS Y CONSTRUCCIONES S.L.");
 
@@ -176,8 +182,9 @@ public class FacturaService {
             // no se pierda el trabajo de import, pero queda fuera de
             // OperacionRepository.findParaCotejo* hasta revision manual. En
             // modo regex (por defecto) el comportamiento no cambia: los avisos
-            // siguen siendo solo informativos.
-            if (modoLlmActivo) {
+            // siguen siendo solo informativos, tambien cuando en modo LLM se
+            // acaba usando la lectura del lector propio.
+            if (lectura.porIa()) {
                 factura.setRequiereRevisionManual(true);
                 log.warn("[FacturaService] Factura marcada para revision manual (modo LLM + avisos de plausibilidad)");
             }
@@ -197,21 +204,19 @@ public class FacturaService {
 
         // 7b. Reclasificación automática TARJETA->VIAT para Cepsa/Moeve, por
         // historial real de operaciones (3+ operaciones y 100% peaje — ver
-        // odd/tasks/bugs-fecha-nan-y-reclasificacion-cepsa.md). Limitado a las
-        // tarjetas tocadas por ESTA factura; se evalúa después de guardar
-        // (paso 7) para que las operaciones recién importadas cuenten en el
-        // historial. No bloquea el import si falla.
-        if (esCepsaMoeve && !tarjetasTocadas.isEmpty()) {
-            try {
-                reclasificarTarjetasAViatService.reclasificarTarjetasTocadas(
-                        tarjetasTocadas, false, "sistema (import automatico)");
-            } catch (Exception e) {
-                log.warn("[FacturaService] Error en reclasificación automática TARJETA->VIAT: {}", e.getMessage(), e);
+        // odd/tasks/bugs-fecha-nan-y-reclasificacion-cepsa.md), limitada a las
+        // tarjetas tocadas por ESTA factura, y 8. re-cotejo de los pendientes.
+        // Las dos, despues del commit del import y cada una en su transaccion:
+        // dentro de la del import, un fallo la dejaba rollback-only y se perdia
+        // la factura entera con un 500 aunque aqui se capturase.
+        List<Tarjeta> aReclasificar = esCepsaMoeve ? tarjetasTocadas : List.of();
+        trasGuardarElImport(() -> {
+            if (!aReclasificar.isEmpty()) {
+                enTransaccionPropia("reclasificación automática TARJETA->VIAT", () -> reclasificarTarjetasAViatService
+                        .reclasificarTarjetasTocadas(aReclasificar, false, "sistema (import automatico)"));
             }
-        }
-
-        // 8. Re-cotejo asíncrono de tickets pendientes
-        cotejarPendientesAsync();
+            enTransaccionPropia("cotejo", ticketService::cotejarPendientes);
+        });
 
         String mensaje = avisos.isEmpty()
                 ? "Factura importada correctamente"
@@ -253,7 +258,10 @@ public class FacturaService {
      * lector propio si sabe leerla. Si el formato ha cambiado y el lector propio
      * no lo entiende, se queda la IA con sus avisos, como hasta ahora.
      */
-    private FacturaParseResult parsearConIaYRespaldo(Proveedor proveedor, MultipartFile facturaPdf,
+    /** Lo leido y si lo leyo la IA (sus avisos bloquean el cotejo; los del lector propio, no). */
+    private record Lectura(FacturaParseResult resultado, boolean porIa) {}
+
+    private Lectura parsearConIaYRespaldo(Proveedor proveedor, MultipartFile facturaPdf,
             MultipartFile extracto) {
         FacturaParser lectorPropio = parserFactory.getParser(proveedor.getCodigo(), false);
         FacturaParseResult ia;
@@ -265,19 +273,19 @@ public class FacturaService {
                 throw errorIa;
             }
             log.warn("[FacturaService] La IA no pudo leer la factura ({}); se usa el lector propio", errorIa.getMessage());
-            return propio;
+            return new Lectura(propio, false);
         }
         if (facturaImportValidator.cuadraConTotal(ia.getFactura())) {
-            return ia;
+            return new Lectura(ia, true);
         }
         FacturaParseResult propio = leerConLectorPropio(lectorPropio, facturaPdf, extracto);
         if (propio != null && facturaImportValidator.cuadraConTotal(propio.getFactura())) {
             log.warn("[FacturaService] La lectura de la IA de la factura {} no cuadra con el total; se usa el lector propio",
                     propio.getFactura().getNumFactura());
-            return propio;
+            return new Lectura(propio, false);
         }
         log.warn("[FacturaService] Ni la IA ni el lector propio cuadran con el total; se queda la lectura de la IA");
-        return ia;
+        return new Lectura(ia, true);
     }
 
     /** null si el lector propio no entiende el archivo (formato nuevo, Excel...). */
@@ -295,8 +303,8 @@ public class FacturaService {
      * Cotejo tras marcar una factura como revisada. Corre fuera de cualquier
      * transaccion: {@code TicketService.cotejarPendientes} abre la suya y, si
      * falla, solo se registra en el log, sin revertir el cambio ya guardado
-     * por {@link #marcarRevisada}. (El import, en cambio, coteja dentro de su
-     * propia transaccion para ver las operaciones recien importadas.)
+     * por {@link #marcarRevisada}. (El import coteja tras su propio commit, ver
+     * {@link #trasGuardarElImport}.)
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void recotejarPendientes() {
@@ -308,6 +316,31 @@ public class FacturaService {
             ticketService.cotejarPendientes();
         } catch (Exception e) {
             log.warn("[FacturaService] Error en cotejo: {}", e.getMessage());
+        }
+    }
+
+    /** Tras el commit de la transaccion en curso; sin transaccion (tests unitarios), ya. */
+    private void trasGuardarElImport(Runnable tarea) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            tarea.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                tarea.run();
+            }
+        });
+    }
+
+    /** REQUIRES_NEW: despues de un commit la transaccion anterior sigue enlazada y no admite escrituras. */
+    private void enTransaccionPropia(String que, Runnable accion) {
+        try {
+            TransactionTemplate transaccion = new TransactionTemplate(transactionManager);
+            transaccion.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            transaccion.executeWithoutResult(estado -> accion.run());
+        } catch (Exception e) {
+            log.warn("[FacturaService] Error en {} tras importar (la factura ya está guardada): {}", que, e.getMessage(), e);
         }
     }
 

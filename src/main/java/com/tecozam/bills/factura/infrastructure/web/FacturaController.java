@@ -87,6 +87,7 @@ public class FacturaController {
      * Lista todas las facturas, opcionalmente filtradas por proveedor.
      */
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public List<FacturaDTO> findAll(
             @RequestParam(required = false) Long proveedorId
     ) {
@@ -97,6 +98,7 @@ public class FacturaController {
      * Obtiene una factura por su ID.
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public FacturaDTO findById(@PathVariable Long id) {
         return facturaService.findById(id);
     }

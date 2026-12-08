@@ -45,7 +45,7 @@ public class OperacionController {
      * @param litrosMax        litros (cantidad) máximos, incluidos (opcional)
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR', 'CONSULTA')")
     public Page<OperacionDTO> findAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -76,7 +76,7 @@ public class OperacionController {
      * Lista todas las operaciones pertenecientes a una factura específica.
      */
     @GetMapping("/factura/{facturaId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR', 'CONSULTA')")
     public List<OperacionDTO> findByFactura(@PathVariable Long facturaId) {
         return operacionRepository.findByFacturaId(facturaId).stream()
                 .map(this::toDTO)

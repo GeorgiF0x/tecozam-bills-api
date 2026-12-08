@@ -1,0 +1,184 @@
+package com.tecozam.bills.ticket.infrastructure.web;
+
+import com.tecozam.bills.auth.domain.UsuarioCampo;
+import com.tecozam.bills.auth.domain.UsuarioOficina;
+import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
+import com.tecozam.bills.auth.infrastructure.persistence.UsuarioOficinaRepository;
+import com.tecozam.bills.shared.domain.enums.EstadoRegistro;
+import com.tecozam.bills.shared.domain.enums.Rol;
+import com.tecozam.bills.ticket.domain.Ticket;
+import com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Roles de los endpoints de cotejo, tickets y facturas (auditoria final, B14 y B16;
+ * mismo patron que SecurityAccessControlIT). Cada caso es una peticion HTTP real con
+ * el token de cada rol; lo que crea se borra al final.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class TicketCotejoControlAccesoIT {
+
+    private static final String PASSWORD = "CotejoTest123x";
+
+    @Autowired private TestRestTemplate restTemplate;
+    @Autowired private UsuarioOficinaRepository usuarioOficinaRepository;
+    @Autowired private UsuarioCampoRepository usuarioCampoRepository;
+    @Autowired private TicketRepository ticketRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
+
+    private Long consultaId;
+    private Long gestorId;
+    private Long campoId;
+    private Long ticketId;
+    private String consulta;
+    private String gestor;
+    private String campo;
+
+    @BeforeEach
+    void crearUsuariosYEntrar() {
+        consultaId = oficina("cotejo_consulta_it", Rol.CONSULTA);
+        gestorId = oficina("cotejo_gestor_it", Rol.GESTOR);
+        campoId = usuarioCampoRepository.save(UsuarioCampo.builder()
+                .username("cotejo_campo_it").password(passwordEncoder.encode(PASSWORD))
+                .activo(true).estadoRegistro(EstadoRegistro.ACTIVO).build()).getId();
+
+        consulta = login("/api/auth/oficina/login", "cotejo_consulta_it");
+        gestor = login("/api/auth/oficina/login", "cotejo_gestor_it");
+        campo = login("/api/auth/campo/login", "cotejo_campo_it");
+    }
+
+    @AfterEach
+    void borrar() {
+        if (ticketId != null) {
+            ticketRepository.deleteById(ticketId);
+        }
+        usuarioOficinaRepository.deleteById(consultaId);
+        usuarioOficinaRepository.deleteById(gestorId);
+        usuarioCampoRepository.deleteById(campoId);
+    }
+
+    // ── B16: CONSULTA ve Inicio, Gastos, Facturas y Reportes, que leen estos GET ──
+
+    @Test
+    @DisplayName("B16: CONSULTA puede listar los tickets (Inicio, Gastos y Reportes)")
+    void consultaPuedeListarTickets() {
+        assertThat(peticion(HttpMethod.GET, "/api/tickets", consulta).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("B16: CONSULTA puede listar las operaciones")
+    void consultaPuedeListarOperaciones() {
+        assertThat(peticion(HttpMethod.GET, "/api/operaciones", consulta).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("B16: CONSULTA puede ver las operaciones de una factura (detalle de Facturas)")
+    void consultaPuedeVerLasOperacionesDeUnaFactura() {
+        assertThat(peticion(HttpMethod.GET, "/api/operaciones/factura/999999", consulta).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("B16: CONSULTA sigue sin poder escribir: ni cotejar ni marcar incidencias")
+    void consultaNoPuedeEscribir() {
+        assertThat(peticion(HttpMethod.POST, "/api/tickets/cotejar", consulta).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.PATCH, "/api/tickets/999999/incidencia", consulta).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("B16: la App (CAMPO) sigue sin poder listar tickets ni operaciones")
+    void campoNoPuedeListarTicketsNiOperaciones() {
+        assertThat(peticion(HttpMethod.GET, "/api/tickets", campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.GET, "/api/operaciones", campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.GET, "/api/operaciones/factura/999999", campo).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("Las facturas no tenian rol: un token de la App (CAMPO) las listaba. Ahora 403; CONSULTA si las ve")
+    void facturasSoloParaLaOficina() {
+        assertThat(peticion(HttpMethod.GET, "/api/facturas", campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.GET, "/api/facturas/999999", campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.GET, "/api/facturas", consulta).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    // ── B14: PATCH /api/tickets/{id}/desvincular, solo ADMIN/GESTOR ──
+
+    @Test
+    @DisplayName("B14: desvincular es solo de ADMIN/GESTOR: CAMPO y CONSULTA reciben 403")
+    void desvincularSoloAdminOGestor() {
+        assertThat(peticion(HttpMethod.PATCH, "/api/tickets/999999/desvincular", campo).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.PATCH, "/api/tickets/999999/desvincular", consulta).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.PATCH, "/api/tickets/999999/desvincular", gestor).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("B14: el GESTOR desvincula: el ticket vuelve a PENDIENTE sin operacion ni incidencia automatica y se devuelve el TicketDTO")
+    void gestorDesvinculaYRecibeElTicket() {
+        ticketId = ticketRepository.save(Ticket.builder().origen("MANUAL").estacion("TEST B14")
+                .fechaHora(LocalDateTime.of(2031, 11, 2, 8, 30)).importeTotal(new BigDecimal("33.10"))
+                .estadoCotejo("INCIDENCIA").tipoIncidencia("OPERACION_NO_EXISTE")
+                .observaciones("Auto-detectado: no se encontró operación coincidente en ±24h\nvehículo prestado")
+                .build()).getId();
+
+        ResponseEntity<Map> res = restTemplate.exchange("/api/tickets/" + ticketId + "/desvincular", HttpMethod.PATCH,
+                new HttpEntity<>(cabeceras(gestor)), Map.class);
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Jackson omite los null (default-property-inclusion: non_null)
+        assertThat(res.getBody()).containsEntry("id", ticketId.intValue())
+                .containsEntry("estadoCotejo", "PENDIENTE")
+                .containsEntry("observaciones", "vehículo prestado")
+                .doesNotContainKeys("operacionCotejadaId", "tipoIncidencia", "resueltoEn");
+        assertThat(ticketRepository.findById(ticketId).orElseThrow().getEstadoCotejo()).isEqualTo("PENDIENTE");
+    }
+
+    private Long oficina(String username, Rol rol) {
+        return usuarioOficinaRepository.save(UsuarioOficina.builder()
+                .username(username).password(passwordEncoder.encode(PASSWORD)).rol(rol)
+                .activo(true).estadoRegistro(EstadoRegistro.ACTIVO).build()).getId();
+    }
+
+    private String login(String path, String username) {
+        ResponseEntity<Map> res = restTemplate.postForEntity(path, Map.of("username", username, "password", PASSWORD), Map.class);
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return (String) res.getBody().get("accessToken");
+    }
+
+    private HttpHeaders cabeceras(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        return headers;
+    }
+
+    private ResponseEntity<String> peticion(HttpMethod metodo, String path, String token) {
+        String cuerpo = metodo == HttpMethod.GET ? null : "{}";
+        return restTemplate.exchange(path, metodo, new HttpEntity<>(cuerpo, cabeceras(token)), String.class);
+    }
+}
