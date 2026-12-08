@@ -8,13 +8,14 @@
 #       ./test-bd-cliente.sh -Dtest=AlgunIT  (lo que haya detras se pasa a Maven)
 #
 # Requiere el SQL Server local en Docker (contenedor tecozam-mssql-dev, ver
-# README). La BD tecozam_cliente_test se borra y se vuelve a crear en cada uso.
+# README). La BD (tecozam_cliente_test, o la de MSSQL_BD) se borra y se vuelve a
+# crear en cada uso; con MSSQL_BD distintas se pueden lanzar dos suites a la vez.
 set -e
 cd "$(dirname "$0")"
 
 CONTENEDOR=${MSSQL_CONTENEDOR:-tecozam-mssql-dev}
 PASSWORD=${MSSQL_SA_PASSWORD:-DevTest_2026!}
-BD=tecozam_cliente_test
+BD=${MSSQL_BD:-tecozam_cliente_test}
 
 echo "== Recreando $BD en $CONTENEDOR"
 MSYS_NO_PATHCONV=1 docker exec "$CONTENEDOR" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PASSWORD" -C -b -Q "
