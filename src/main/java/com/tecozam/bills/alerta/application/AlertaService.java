@@ -71,19 +71,33 @@ public class AlertaService {
         return legacy != null ? legacy.getTrabajador() : null;
     }
 
-    public void marcarLeida(Long id) {
+    /** @param usernameCampo operario que marca (solo puede las suyas); null si es la oficina. */
+    public void marcarLeida(Long id, String usernameCampo) {
         AlertaPrestamo alerta = alertaPrestamoRepository.findById(id)
+                .filter(a -> usernameCampo == null || esDelTrabajador(a, resolveTrabajador(usernameCampo)))
                 .orElseThrow(() -> new ResourceNotFoundException("AlertaPrestamo", id));
         alerta.setLeida(true);
         alertaPrestamoRepository.save(alerta);
         log.info("Alerta marcada como leída: id={}", id);
     }
 
-    public void marcarTodasLeidas() {
-        List<AlertaPrestamo> pendientes = alertaPrestamoRepository.findByLeidaFalseOrderByFechaAlertaDesc();
+    /** @param usernameCampo operario que marca (solo las suyas); null si es la oficina (todas). */
+    public void marcarTodasLeidas(String usernameCampo) {
+        Trabajador trabajador = usernameCampo != null ? resolveTrabajador(usernameCampo) : null;
+        if (usernameCampo != null && trabajador == null) {
+            return;
+        }
+        List<AlertaPrestamo> pendientes = trabajador != null
+                ? alertaPrestamoRepository.findByLeidaFalseAndPrestamoTrabajadorIdOrderByFechaAlertaDesc(trabajador.getId())
+                : alertaPrestamoRepository.findByLeidaFalseOrderByFechaAlertaDesc();
         pendientes.forEach(a -> a.setLeida(true));
         alertaPrestamoRepository.saveAll(pendientes);
         log.info("Marcadas {} alertas como leídas", pendientes.size());
+    }
+
+    private static boolean esDelTrabajador(AlertaPrestamo alerta, Trabajador trabajador) {
+        return trabajador != null && alerta.getPrestamo().getTrabajador() != null
+                && trabajador.getId().equals(alerta.getPrestamo().getTrabajador().getId());
     }
 
     private AlertaDTO toDTO(AlertaPrestamo a) {

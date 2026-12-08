@@ -98,8 +98,8 @@ public class UsuarioOficinaController {
 
     @PatchMapping("/{id}/desactivar")
     @Operation(summary = "Desactivar usuario de oficina")
-    public ResponseEntity<UsuarioOficinaDTO> desactivar(@PathVariable Long id) {
-        return ResponseEntity.ok(usuarioOficinaService.desactivar(id));
+    public ResponseEntity<UsuarioOficinaDTO> desactivar(@PathVariable Long id, Authentication authentication) {
+        return ResponseEntity.ok(usuarioOficinaService.desactivar(id, authentication.getName()));
     }
 
     @PatchMapping("/{id}/rol")
@@ -122,8 +122,9 @@ public class UsuarioOficinaController {
     @DeleteMapping("/{id:\\d+}")
     @Operation(summary = "Eliminar usuario de oficina",
             description = "Por defecto, borrado lógico (se conserva para auditoría). Con real=true, borrado físico si no tiene historial asociado")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean real) {
-        usuarioOficinaService.eliminar(id, real);
+    public ResponseEntity<Void> eliminar(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean real,
+                                         Authentication authentication) {
+        usuarioOficinaService.eliminar(id, real, authentication.getName());
         return ResponseEntity.noContent().build();
     }
 

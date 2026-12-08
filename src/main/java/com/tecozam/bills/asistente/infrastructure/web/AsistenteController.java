@@ -23,6 +23,7 @@ public class AsistenteController {
     private final AsistenteToolService asistenteToolService;
 
     @PostMapping("/consulta")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR')")
     public ResponseEntity<AsistenteResponse> consulta(@Valid @RequestBody AsistenteRequest request) {
         AsistenteResponse response = asistenteService.consultar(request.query());
         return ResponseEntity.ok(response);

@@ -7,7 +7,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.Ordered;
+import org.springframework.boot.autoconfigure.security.SecurityProperties;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -23,9 +23,13 @@ import java.util.regex.Pattern;
  * Rate-limit por usuario sobre POST /api/tarjetas/&#123;id&#125;/pin/reveal.
  * 10 intentos por minuto y usuario. Mitiga brute-force sobre el fallback
  * password.
+ *
+ * <p>Va justo detras de Spring Security para ver ya el usuario autenticado. Antes
+ * corria delante: la clave era siempre la IP y, tras el proxy, todos los
+ * operarios compartian un unico cubo.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 50)
+@Order(SecurityProperties.DEFAULT_FILTER_ORDER + 1)
 @Slf4j
 public class RevealPinRateLimitFilter extends OncePerRequestFilter {
 

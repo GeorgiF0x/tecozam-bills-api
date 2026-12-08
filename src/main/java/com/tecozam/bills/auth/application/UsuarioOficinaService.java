@@ -205,8 +205,11 @@ public class UsuarioOficinaService {
         return toDTO(usuario);
     }
 
-    public UsuarioOficinaDTO desactivar(Long id) {
+    public UsuarioOficinaDTO desactivar(Long id, String usernameSolicitante) {
         UsuarioOficina usuario = findOrThrow(id);
+        if (usuario.getUsername().equalsIgnoreCase(usernameSolicitante)) {
+            throw new BusinessException("No puedes desactivar tu propio usuario");
+        }
         usuario.setActivo(false);
         usuarioOficinaRepository.save(usuario);
         log.info("Usuario oficina desactivado: {} (id={})", usuario.getUsername(), id);
@@ -268,6 +271,12 @@ public class UsuarioOficinaService {
     public InvitacionPendienteDTO invitar(InvitarUsuarioRequest req, String usernameInvitador) {
         if (usuarioOficinaRepository.existsByEmailAndActivoTrue(req.email())) {
             throw new BusinessException("Ya existe un usuario activo con este email");
+        }
+        // El invitado usa el email como username: si ya existe (invitacion pendiente
+        // o usuario inactivo), el INSERT chocaba con la clave unica y daba 500.
+        if (usuarioOficinaRepository.existsByUsername(req.email())) {
+            throw new DuplicateResourceException(
+                    "Ya hay un usuario o una invitación pendiente con este email", "email");
         }
 
         UsuarioOficina invitador = usuarioOficinaRepository.findByUsername(usernameInvitador)
@@ -379,8 +388,12 @@ public class UsuarioOficinaService {
      * invitador); en caso contrario se rechaza para no romper la
      * trazabilidad de auditoria.
      */
-    public void eliminar(Long id, boolean real) {
+    public void eliminar(Long id, boolean real, String usernameSolicitante) {
         UsuarioOficina usuario = findOrThrow(id);
+        // Evita que el unico ADMIN se borre y deje la oficina sin acceso
+        if (usuario.getUsername().equalsIgnoreCase(usernameSolicitante)) {
+            throw new BusinessException("No puedes eliminar tu propio usuario");
+        }
 
         if (real) {
             eliminarFisicamente(usuario);

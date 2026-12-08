@@ -34,6 +34,7 @@ public class PrestamoController {
     private final PrestamoService prestamoService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     @Operation(summary = "Listar préstamos", description = "Obtiene todos los préstamos, opcionalmente filtrados por estado")
     public ResponseEntity<List<PrestamoDTO>> findAll(
             @RequestParam(required = false) String estado) {
@@ -41,12 +42,14 @@ public class PrestamoController {
     }
 
     @GetMapping("/{id:\\d+}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     @Operation(summary = "Obtener préstamo", description = "Obtiene un préstamo por su ID")
     public ResponseEntity<PrestamoDTO> findById(@PathVariable Long id) {
         return ResponseEntity.ok(prestamoService.findById(id));
     }
 
     @GetMapping("/trabajador/{trabajadorId}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     @Operation(summary = "Préstamos por trabajador", description = "Obtiene todos los préstamos de un trabajador")
     public ResponseEntity<List<PrestamoDTO>> findByTrabajador(@PathVariable Long trabajadorId) {
         return ResponseEntity.ok(prestamoService.findByTrabajador(trabajadorId));

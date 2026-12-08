@@ -24,4 +24,6 @@ public interface TrabajadorRepository extends JpaRepository<Trabajador, Long> {
      *  duplicados en imports cuando el trabajador no trae email. */
     Optional<Trabajador> findFirstByNombreIgnoreCaseAndApellidosIgnoreCase(
             String nombre, String apellidos);
+
+    List<Trabajador> findByNombreIgnoreCaseAndApellidosIgnoreCaseAndEliminadoEnIsNull(String nombre, String apellidos);
 }

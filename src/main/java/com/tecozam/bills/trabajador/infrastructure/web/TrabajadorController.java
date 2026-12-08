@@ -35,11 +35,13 @@ public class TrabajadorController {
     private final FusionarTrabajadoresService fusionarService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public List<TrabajadorDTO> findAll(@RequestParam(defaultValue = "true") boolean activo) {
         return trabajadorService.findAll(activo);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public TrabajadorDTO findById(@PathVariable Long id) {
         return trabajadorService.findById(id);
     }

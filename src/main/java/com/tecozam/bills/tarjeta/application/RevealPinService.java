@@ -77,7 +77,11 @@ public class RevealPinService {
 
         try {
             if (haveAssertion) {
-                webauthn.verifyAssertion(body.assertion().token(), body.assertion().credentialJson());
+                // La huella tiene que ser del mismo operario de la sesion, no de cualquier otro.
+                Long usuarioAssertion = webauthn.verifyAssertion(body.assertion().token(), body.assertion().credentialJson());
+                if (!u.getId().equals(usuarioAssertion)) {
+                    throw new BusinessException("La verificación biométrica no corresponde a tu usuario");
+                }
             } else {
                 if (!passwordEncoder.matches(body.password(), u.getPassword())) {
                     throw new BusinessException("Contraseña incorrecta");

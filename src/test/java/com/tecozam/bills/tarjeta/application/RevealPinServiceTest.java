@@ -120,6 +120,23 @@ class RevealPinServiceTest {
     }
 
     @Test
+    @DisplayName("Assertion válida de OTRO usuario → no revela el PIN + audita FAILED (auditoría 08/12/2026)")
+    void reveal_assertionDeOtroUsuario() {
+        when(userRepo.findByUsername("campo")).thenReturn(Optional.of(usuario));
+        when(tarjetaRepo.findById(99L)).thenReturn(Optional.of(tarjeta));
+        when(asignacionRepo.findActivaByTarjetaIdAndTrabajadorId(eq(99L), eq(500L), any(java.time.LocalDate.class)))
+                .thenReturn(Optional.of(new TarjetaAsignacion()));
+        when(webauthn.verifyAssertion("tok", "{}")).thenReturn(7L);
+
+        RevealPinRequest req = new RevealPinRequest(
+                new RevealPinRequest.AssertionPart("tok", "{}"), null);
+
+        assertThatThrownBy(() -> service.reveal(99L, req, "campo", "1.2.3.4", "Mozilla"))
+                .isInstanceOf(BusinessException.class);
+        verify(auditoria).registrar(42L, 99L, MetodoPinAcceso.BIOMETRIA, ResultadoPinAcceso.FAILED, "1.2.3.4", "Mozilla");
+    }
+
+    @Test
     @DisplayName("Sin asignación activa → 403 + NO audita (no llegamos al método)")
     void reveal_sinAsignacion() {
         when(userRepo.findByUsername("campo")).thenReturn(Optional.of(usuario));

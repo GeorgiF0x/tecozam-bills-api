@@ -46,7 +46,7 @@ public class AuthCampoService {
         UsuarioCampo usuario = usuarioCampoRepository.findByUsername(request.username())
                 .orElseThrow(() -> new BusinessException("Credenciales inválidas"));
 
-        if (!usuario.isActivo()) {
+        if (!usuario.isActivo() || usuario.isEliminado()) {
             throw new BusinessException("Credenciales inválidas");
         }
 
@@ -85,6 +85,7 @@ public class AuthCampoService {
 
         String username = jwtTokenProvider.getUsernameFromToken(refreshToken);
         UsuarioCampo usuario = usuarioCampoRepository.findByUsernameAndActivoTrue(username)
+                .filter(u -> !u.isEliminado())
                 .orElseThrow(() -> new BusinessException("Usuario no encontrado o inactivo"));
 
         if (usuario.getEstadoRegistro() != EstadoRegistro.ACTIVO) {

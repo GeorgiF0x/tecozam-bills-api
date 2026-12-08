@@ -1,5 +1,6 @@
 package com.tecozam.bills.tarjeta.infrastructure.web;
 
+import com.tecozam.bills.shared.domain.Textos;
 import com.tecozam.bills.tarjeta.application.RevealPinService;
 import com.tecozam.bills.tarjeta.application.TarjetaService;
 import com.tecozam.bills.tarjeta.dto.AsignarTarjetaRequest;
@@ -42,11 +43,13 @@ public class TarjetaController {
     private final RevealPinService revealPinService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public List<TarjetaDTO> findAll(@RequestParam(defaultValue = "true") boolean activa) {
         return tarjetaService.findAll(activa);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public TarjetaDTO findById(@PathVariable Long id) {
         return tarjetaService.findById(id);
     }
@@ -92,6 +95,7 @@ public class TarjetaController {
     }
 
     @GetMapping("/{id}/asignaciones")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public List<TarjetaAsignacionDTO> getHistorial(@PathVariable Long id) {
         return tarjetaService.getHistorial(id);
     }
@@ -105,7 +109,7 @@ public class TarjetaController {
             Authentication authentication,
             HttpServletRequest httpRequest) {
         tarjetaService.guardarPin(id, request.pin(), authentication.getName(),
-                clientIp(httpRequest), httpRequest.getHeader("User-Agent"));
+                clientIp(httpRequest), userAgent(httpRequest));
         return ResponseEntity.ok(Map.of("success", true, "message", "PIN guardado"));
     }
 
@@ -120,17 +124,23 @@ public class TarjetaController {
             HttpServletRequest httpRequest) {
         RevealPinResponse resp = revealPinService.reveal(
                 id, body, authentication.getName(),
-                clientIp(httpRequest), httpRequest.getHeader("User-Agent"));
+                clientIp(httpRequest), userAgent(httpRequest));
         return ResponseEntity.ok(resp);
     }
 
+    // Recortes a las columnas de auditoria_pin_acceso: las dos cabeceras las manda
+    // el cliente y, mas largas, el INSERT de la auditoria daba 500.
     private static String clientIp(HttpServletRequest req) {
         String fwd = req.getHeader("X-Forwarded-For");
         if (fwd != null && !fwd.isBlank()) {
             int comma = fwd.indexOf(',');
-            return (comma > 0 ? fwd.substring(0, comma) : fwd).trim();
+            return Textos.recortar((comma > 0 ? fwd.substring(0, comma) : fwd).trim(), 45);
         }
         return req.getRemoteAddr();
+    }
+
+    private static String userAgent(HttpServletRequest req) {
+        return Textos.recortar(req.getHeader("User-Agent"), 500);
     }
 
     @GetMapping("/mis-tarjetas")

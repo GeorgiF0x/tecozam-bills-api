@@ -10,6 +10,7 @@ import com.tecozam.bills.auth.infrastructure.persistence.UsuarioOficinaRepositor
 import com.tecozam.bills.shared.domain.enums.EstadoRegistro;
 import com.tecozam.bills.shared.domain.enums.Rol;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
+import com.tecozam.bills.shared.infrastructure.exception.DuplicateResourceException;
 import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
 import com.tecozam.bills.shared.infrastructure.email.EmailService;
 import com.tecozam.bills.trabajador.application.TrabajadorResolver;
@@ -121,6 +122,19 @@ class UsuarioOficinaServiceTest {
 
         verify(usuarioOficinaRepository, never()).save(any());
         verify(invitacionUsuarioRepository, never()).save(any());
+        verify(emailService, never()).enviarInvitacionAdmin(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("invitar rechaza con 409 si el email ya tiene una invitacion pendiente (su username ya existe)")
+    void invitar_invitacionPendiente_409() {
+        when(usuarioOficinaRepository.existsByUsername("pendiente@ejemplo.es")).thenReturn(true);
+
+        InvitarUsuarioRequest req = new InvitarUsuarioRequest("Alguien", "pendiente@ejemplo.es");
+
+        assertThatThrownBy(() -> service.invitar(req, "admin1"))
+                .isInstanceOf(DuplicateResourceException.class);
+        verify(usuarioOficinaRepository, never()).save(any());
         verify(emailService, never()).enviarInvitacionAdmin(any(), any(), any());
     }
 
@@ -452,7 +466,7 @@ class UsuarioOficinaServiceTest {
         when(usuarioOficinaRepository.findById(500L)).thenReturn(Optional.of(usuario));
         when(usuarioOficinaRepository.save(any(UsuarioOficina.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        service.eliminar(500L, false);
+        service.eliminar(500L, false, "otro_admin");
 
         assertThat(usuario.isEliminado()).isTrue();
         verify(usuarioOficinaRepository).save(usuario);
@@ -471,7 +485,7 @@ class UsuarioOficinaServiceTest {
         when(invitacionUsuarioRepository.existsByUsuarioId(501L)).thenReturn(false);
         when(invitacionUsuarioRepository.existsByInvitadoPorId(501L)).thenReturn(false);
 
-        service.eliminar(501L, true);
+        service.eliminar(501L, true, "otro_admin");
 
         verify(usuarioOficinaRepository).delete(usuario);
         verify(usuarioOficinaRepository, never()).save(any(UsuarioOficina.class));
@@ -488,7 +502,7 @@ class UsuarioOficinaServiceTest {
         when(usuarioOficinaRepository.findById(502L)).thenReturn(Optional.of(usuario));
         when(invitacionUsuarioRepository.existsByUsuarioId(502L)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.eliminar(502L, true))
+        assertThatThrownBy(() -> service.eliminar(502L, true, "otro_admin"))
                 .isInstanceOf(BusinessException.class);
         verify(usuarioOficinaRepository, never()).delete(any(UsuarioOficina.class));
         verify(usuarioOficinaRepository, never()).save(any(UsuarioOficina.class));

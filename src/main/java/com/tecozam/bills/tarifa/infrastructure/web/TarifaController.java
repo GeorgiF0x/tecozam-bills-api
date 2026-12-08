@@ -31,6 +31,7 @@ public class TarifaController {
     private final ProveedorRepository proveedorRepository;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public List<TarifaDTO> findAll(@RequestParam(required = false) Long proveedorId) {
         List<Tarifa> tarifas = proveedorId != null
                 ? tarifaRepository.findByProveedorIdOrderByVigenteDesdeDesc(proveedorId)
@@ -39,12 +40,14 @@ public class TarifaController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public TarifaDTO findById(@PathVariable Long id) {
         return toDTO(tarifaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tarifa", id)));
     }
 
     @GetMapping("/vigente")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public ResponseEntity<TarifaDTO> findVigente(
             @RequestParam Long proveedorId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {

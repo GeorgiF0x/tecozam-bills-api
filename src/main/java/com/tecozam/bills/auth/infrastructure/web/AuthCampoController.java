@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,6 +40,7 @@ public class AuthCampoController {
     }
 
     @GetMapping("/me")
+    @PreAuthorize("hasRole('CAMPO')")
     @Operation(summary = "Perfil usuario campo", description = "Devuelve el perfil del usuario de campo autenticado")
     public ResponseEntity<UsuarioCampoDTO> me(Authentication authentication) {
         return ResponseEntity.ok(authCampoService.me(authentication.getName()));

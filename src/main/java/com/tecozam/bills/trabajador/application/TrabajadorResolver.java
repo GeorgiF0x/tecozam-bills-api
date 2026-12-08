@@ -19,12 +19,12 @@ import java.util.Optional;
  * deduplicación es:
  *
  * <ol>
- *   <li>Si la entrada tiene DNI/NIE no vacío y existe ya un Trabajador con ese
- *       DNI/NIE → se reusa.</li>
+ *   <li>Si la entrada tiene DNI/NIE no vacío y existe ya un Trabajador con el
+ *       mismo nombre y apellidos y ese DNI/NIE (o sin DNI) → se reusa.</li>
  *   <li>Si no, si la entrada tiene email no vacío y existe ya un Trabajador con
  *       ese email → se reusa.</li>
  *   <li>Si no, se busca por (nombre, apellidos) case-insensitive → si existe se
- *       reusa.</li>
+ *       reusa. Nunca un Trabajador borrado ni uno con otro DNI.</li>
  *   <li>Si nada matchea, se crea un Trabajador nuevo con el {@code origen}
  *       pasado.</li>
  * </ol>
@@ -56,14 +56,9 @@ public class TrabajadorResolver {
             String dniNie,
             OrigenTrabajador origen) {
 
-        if (dniNie != null && !dniNie.isBlank()) {
-            Optional<Trabajador> match = trabajadorRepository
-                    .findFirstByNombreIgnoreCaseAndApellidosIgnoreCase(
-                            safe(nombre), safe(apellidos));
-            // Nota: dniNie esta cifrado en BD via AesEncryptorConverter, por lo
-            // que no podemos hacer findByDniNie sin desencriptar. Mientras llega
-            // ese helper, hacemos best-effort con nombre+apellidos y dependemos
-            // de la unicidad del registro humano.
+        String dni = dniNie != null && !dniNie.isBlank() ? dniNie.trim() : null;
+        if (dni != null) {
+            Optional<Trabajador> match = porNombre(nombre, apellidos, dni);
             if (match.isPresent()) return match.get();
         }
 
@@ -72,8 +67,7 @@ public class TrabajadorResolver {
             if (byEmail.isPresent()) return byEmail.get();
         }
 
-        Optional<Trabajador> byNombre = trabajadorRepository
-                .findFirstByNombreIgnoreCaseAndApellidosIgnoreCase(safe(nombre), safe(apellidos));
+        Optional<Trabajador> byNombre = porNombre(nombre, apellidos, dni);
         if (byNombre.isPresent()) return byNombre.get();
 
         Trabajador nuevo = Trabajador.builder()
@@ -98,6 +92,21 @@ public class TrabajadorResolver {
             String nombreCompleto, String email, String dniNie, OrigenTrabajador origen) {
         String[] partes = NombreApellidosSplitter.split(nombreCompleto);
         return resolver(partes[0], partes[1], email, dniNie, origen);
+    }
+
+    /**
+     * Trabajador no borrado con el mismo nombre y apellidos. Si los dos tienen DNI
+     * y no coincide, son personas distintas: antes se enlazaba al ajeno y el
+     * operario nuevo veia sus tarjetas y su PIN. El DNI esta cifrado en BD
+     * (AesEncryptorConverter), asi que se compara ya descifrado, en memoria.
+     */
+    private Optional<Trabajador> porNombre(String nombre, String apellidos, String dni) {
+        return trabajadorRepository
+                .findByNombreIgnoreCaseAndApellidosIgnoreCaseAndEliminadoEnIsNull(safe(nombre), safe(apellidos))
+                .stream()
+                .filter(t -> dni == null || t.getDniNie() == null || t.getDniNie().isBlank()
+                        || t.getDniNie().trim().equalsIgnoreCase(dni))
+                .findFirst();
     }
 
     private static String safe(String s) {

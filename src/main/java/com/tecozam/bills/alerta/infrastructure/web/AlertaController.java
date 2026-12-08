@@ -25,6 +25,7 @@ public class AlertaController {
     private final AlertaService alertaService;
 
     @GetMapping("/pendientes")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     @Operation(summary = "Listar alertas pendientes", description = "Obtiene todas las alertas no leídas ordenadas por fecha")
     public ResponseEntity<List<AlertaDTO>> findPendientes() {
         return ResponseEntity.ok(alertaService.findPendientes());
@@ -38,6 +39,7 @@ public class AlertaController {
     }
 
     @GetMapping("/count")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     @Operation(summary = "Contar alertas pendientes", description = "Retorna el número de alertas no leídas")
     public ResponseEntity<Long> count() {
         return ResponseEntity.ok(alertaService.countPendientes());
@@ -51,16 +53,23 @@ public class AlertaController {
     }
 
     @PatchMapping("/{id}/leida")
-    @Operation(summary = "Marcar alerta como leída", description = "Marca una alerta específica como leída")
-    public ResponseEntity<Void> marcarLeida(@PathVariable Long id) {
-        alertaService.marcarLeida(id);
+    @Operation(summary = "Marcar alerta como leída", description = "Marca una alerta específica como leída. Un operario (App) solo las suyas.")
+    public ResponseEntity<Void> marcarLeida(@PathVariable Long id, Authentication authentication) {
+        alertaService.marcarLeida(id, usernameSiEsCampo(authentication));
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/leer-todas")
-    @Operation(summary = "Marcar todas como leídas", description = "Marca todas las alertas pendientes como leídas")
-    public ResponseEntity<Void> marcarTodasLeidas() {
-        alertaService.marcarTodasLeidas();
+    @Operation(summary = "Marcar todas como leídas", description = "Marca todas las alertas pendientes como leídas. Un operario (App) solo las suyas.")
+    public ResponseEntity<Void> marcarTodasLeidas(Authentication authentication) {
+        alertaService.marcarTodasLeidas(usernameSiEsCampo(authentication));
         return ResponseEntity.noContent().build();
+    }
+
+    // Mismas rutas para la App y la web: con un token CAMPO se limita a sus alertas.
+    private static String usernameSiEsCampo(Authentication authentication) {
+        boolean campo = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_CAMPO".equals(a.getAuthority()));
+        return campo ? authentication.getName() : null;
     }
 }

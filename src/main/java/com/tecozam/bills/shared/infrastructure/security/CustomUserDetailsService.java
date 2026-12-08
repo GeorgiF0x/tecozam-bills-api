@@ -1,8 +1,6 @@
 package com.tecozam.bills.shared.infrastructure.security;
 
 import com.tecozam.bills.auth.domain.Usuario;
-import com.tecozam.bills.auth.domain.UsuarioCampo;
-import com.tecozam.bills.auth.domain.UsuarioOficina;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioOficinaRepository;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioRepository;
@@ -25,24 +23,33 @@ public class CustomUserDetailsService implements UserDetailsService {
     private final UsuarioOficinaRepository usuarioOficinaRepository;
     private final UsuarioCampoRepository usuarioCampoRepository;
 
+    /**
+     * Carga el usuario de la tabla que indica el claim {@code tipo} del JWT. Sin
+     * esto, un operario con el mismo username que un usuario de oficina entraba
+     * con su clave de campo y recibia el rol de oficina (p. ej. ADMIN).
+     */
+    public UserDetails loadUserByUsernameAndTipo(String username, String tipo) {
+        Optional<UserDetails> usuario = switch (tipo == null ? "" : tipo) {
+            case "OFICINA" -> oficina(username);
+            case "CAMPO" -> campo(username);
+            default -> Optional.of(loadUserByUsername(username));
+        };
+        return usuario.orElseThrow(() -> new UsernameNotFoundException(
+                "Usuario no encontrado o inactivo: " + username));
+    }
+
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         // Buscar primero en usuarios_oficina
-        Optional<UsuarioOficina> oficinaOpt = usuarioOficinaRepository.findByUsernameAndActivoTrue(username);
+        Optional<UserDetails> oficinaOpt = oficina(username);
         if (oficinaOpt.isPresent()) {
-            UsuarioOficina u = oficinaOpt.get();
-            return new User(u.getUsername(), u.getPassword(),
-                    List.of(new SimpleGrantedAuthority("ROLE_" + u.getRol().name())));
+            return oficinaOpt.get();
         }
 
         // Buscar en usuarios_campo
-        Optional<UsuarioCampo> campoOpt = usuarioCampoRepository.findByUsernameAndActivoTrue(username);
+        Optional<UserDetails> campoOpt = campo(username);
         if (campoOpt.isPresent()) {
-            UsuarioCampo u = campoOpt.get();
-            List<SimpleGrantedAuthority> authorities = u.isPuedeEditarTickets()
-                    ? List.of(new SimpleGrantedAuthority("ROLE_CAMPO"), new SimpleGrantedAuthority("PERM_EDITAR_TICKETS"))
-                    : List.of(new SimpleGrantedAuthority("ROLE_CAMPO"));
-            return new User(u.getUsername(), u.getPassword(), authorities);
+            return campoOpt.get();
         }
 
         // Fallback: tabla legacy usuarios
@@ -53,5 +60,21 @@ public class CustomUserDetailsService implements UserDetailsService {
         String authority = "ROLE_" + usuario.getRol().name();
         return new User(usuario.getUsername(), usuario.getPassword(),
                 List.of(new SimpleGrantedAuthority(authority)));
+    }
+
+    // Un usuario eliminado (borrado logico) conserva activo=true: hay que mirar eliminadoEn.
+    private Optional<UserDetails> oficina(String username) {
+        return usuarioOficinaRepository.findByUsernameAndActivoTrue(username)
+                .filter(u -> !u.isEliminado())
+                .map(u -> new User(u.getUsername(), u.getPassword(),
+                        List.of(new SimpleGrantedAuthority("ROLE_" + u.getRol().name()))));
+    }
+
+    private Optional<UserDetails> campo(String username) {
+        return usuarioCampoRepository.findByUsernameAndActivoTrue(username)
+                .filter(u -> !u.isEliminado())
+                .map(u -> new User(u.getUsername(), u.getPassword(), u.isPuedeEditarTickets()
+                        ? List.of(new SimpleGrantedAuthority("ROLE_CAMPO"), new SimpleGrantedAuthority("PERM_EDITAR_TICKETS"))
+                        : List.of(new SimpleGrantedAuthority("ROLE_CAMPO"))));
     }
 }

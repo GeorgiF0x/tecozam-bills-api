@@ -33,11 +33,13 @@ public class ViatController {
     private final ViatService viatService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public List<ViatDTO> findAll(@RequestParam(defaultValue = "true") boolean activo) {
         return viatService.findAll(activo);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public ViatDTO findById(@PathVariable Long id) {
         return viatService.findById(id);
     }
