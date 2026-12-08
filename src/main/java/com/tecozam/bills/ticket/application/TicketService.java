@@ -292,11 +292,35 @@ public class TicketService {
     public int desvincularPorFactura(Long facturaId) {
         List<Ticket> afectados = ticketRepository.findByOperacionCotejadaFacturaId(facturaId);
         for (Ticket t : afectados) {
-            t.setOperacionCotejada(null);
-            t.setEstadoCotejo("PENDIENTE");
+            if ("INCIDENCIA".equals(t.getEstadoCotejo()) && !esObservacionAutomatica(t.getObservaciones())) {
+                // Marcada a mano (p. ej. un fraude): reimportar la factura no puede dejarla COTEJADA
+                t.setOperacionCotejada(null);
+            } else {
+                volverAPendiente(t);
+            }
         }
         ticketRepository.saveAll(afectados);
         return afectados.size();
+    }
+
+    /**
+     * «Desvincular» desde la web: quita la operacion y devuelve el ticket al cotejo
+     * automatico, sin la incidencia que hubiera puesto el sistema.
+     */
+    public TicketDTO desvincular(Long id) {
+        Ticket ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket", id));
+        volverAPendiente(ticket);
+        Ticket saved = ticketRepository.save(ticket);
+        log.info("Ticket {} desvinculado a mano de su operacion", id);
+        return toDTO(saved);
+    }
+
+    private void volverAPendiente(Ticket ticket) {
+        ticket.setOperacionCotejada(null);
+        ticket.setEstadoCotejo("PENDIENTE");
+        limpiarIncidenciaAutomatica(ticket);
+        ticket.setResueltoEn(null);
     }
 
     /**
@@ -327,6 +351,10 @@ public class TicketService {
             Operacion mejorCandidata = elegirMejorCandidata(candidatas, ticket);
 
             if (candidatas.isEmpty()) {
+                if (ticket.getResueltoEn() != null) {
+                    // Resuelto a mano sin operacion («pagado en efectivo»): no se reabre; solo cambia si aparece su operacion
+                    continue;
+                }
                 // No match at all → try wider search (±24h). Mantiene la misma
                 // prioridad tarjeta>importe que la busqueda estricta: antes esta
                 // busqueda ampliada ignoraba la tarjeta por completo y podia
@@ -337,18 +365,12 @@ public class TicketService {
                         ticket.getFechaHora().plusHours(24));
 
                 if (wider.isEmpty()) {
-                    // No operation found → auto-incident
-                    ticket.setEstadoCotejo("INCIDENCIA");
-                    ticket.setTipoIncidencia("OPERACION_NO_EXISTE");
-                    // Mismo prefijo y tipo: sigue siendo reintentable
+                    // No operation found → auto-incident. Mismo prefijo y tipo: sigue siendo reintentable
                     boolean soloAnuladas = !buscarPorNiveles(ticket, ticket.getFechaHora().minusHours(24),
                             ticket.getFechaHora().plusHours(24), lista -> lista).isEmpty();
-                    ticket.setObservaciones(soloAnuladas
-                            ? "Auto-detectado: en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
-                            : "Auto-detectado: no se encontró operación coincidente en ±24h");
-                    // Incidencia nueva del sistema: si se resolvio otra antes, que el reintento la vea
-                    ticket.setResueltoEn(null);
-                    if (gestorDefault != null) ticket.setAsignadoA(gestorDefault);
+                    abrirIncidenciaAutomatica(ticket, "OPERACION_NO_EXISTE", soloAnuladas
+                            ? "en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
+                            : "no se encontró operación coincidente en ±24h", gestorDefault);
                     incidencias++;
                 } else {
                     ticket.setEstadoCotejo("SIN_COINCIDENCIA");
@@ -400,11 +422,19 @@ public class TicketService {
         // Incidencias de precio puestas por el cotejo antes de comparar con el
         // importe antes del descuento (Moeve, v1.0.22): si ya cuadran, cotejadas
         for (Ticket ticket : ticketRepository.findIncidenciasPrecioNoConcuerda()) {
-            if (ticket.getResueltoEn() == null && esObservacionAutomatica(ticket.getObservaciones())
-                    && detectarDiscrepancia(ticket, ticket.getOperacionCotejada()) == null) {
+            if (ticket.getResueltoEn() != null || !esObservacionAutomatica(ticket.getObservaciones())) {
+                continue;
+            }
+            String discrepancia = detectarDiscrepancia(ticket, ticket.getOperacionCotejada());
+            if (discrepancia == null) {
                 ticket.setEstadoCotejo("COTEJADO");
                 limpiarIncidenciaAutomatica(ticket);
                 cotejados++;
+                aGuardar.add(ticket);
+            } else if (!"PRECIO_NO_CONCUERDA".equals(discrepancia)) {
+                // El precio ya cuadra pero falla otra cosa (litros, hora): esa es ahora la incidencia
+                abrirIncidenciaAutomatica(ticket, discrepancia,
+                        describeDiscrepancia(discrepancia, ticket, ticket.getOperacionCotejada()), null);
                 aGuardar.add(ticket);
             }
         }
@@ -441,9 +471,31 @@ public class TicketService {
     /** Ya hay candidata: "la operacion no existe" deja de ser cierto. */
     private void limpiarIncidenciaAutomatica(Ticket ticket) {
         ticket.setTipoIncidencia(null);
-        if (esObservacionAutomatica(ticket.getObservaciones())) {
-            ticket.setObservaciones(null);
+        ticket.setObservaciones(observacionHumana(ticket.getObservaciones()));
+    }
+
+    /**
+     * Incidencia puesta por el cotejo. Su motivo va en la primera linea, delante del
+     * texto que ya tuviera el ticket (del gestor, o del OCR: «Recibo: N | Revisar: …»),
+     * que se conserva: antes se sobrescribia y se perdia.
+     */
+    private void abrirIncidenciaAutomatica(Ticket ticket, String tipo, String motivo, Usuario responsable) {
+        String humana = observacionHumana(ticket.getObservaciones());
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia(tipo);
+        ticket.setObservaciones("Auto-detectado: " + motivo + (humana != null ? "\n" + humana : ""));
+        // Incidencia nueva del sistema: si se resolvio otra antes, que el reintento y la reevaluacion la vean
+        ticket.setResueltoEn(null);
+        if (responsable != null) ticket.setAsignadoA(responsable);
+    }
+
+    /** La observacion sin la linea que puso el cotejo; null si solo tenia esa. */
+    private String observacionHumana(String observaciones) {
+        if (!esObservacionAutomatica(observaciones)) {
+            return observaciones;
         }
+        int salto = observaciones.indexOf('\n');
+        return salto < 0 ? null : observaciones.substring(salto + 1);
     }
 
     private boolean esObservacionAutomatica(String observaciones) {
@@ -471,14 +523,10 @@ public class TicketService {
 
         for (Ticket ticket : candidatos) {
             long dias = ChronoUnit.DAYS.between(ticket.getFechaHora(), ahora);
-            if (dias > DIAS_LIMITE_SIN_COTEJAR) {
-                ticket.setEstadoCotejo("INCIDENCIA");
-                ticket.setTipoIncidencia("SIN_COTEJAR_1_MES");
-                ticket.setObservaciones("Auto-detectado: han pasado más de " + DIAS_LIMITE_SIN_COTEJAR
-                        + " días desde la operación sin encontrar una factura que la cubra");
-                // Incidencia nueva del sistema: si se resolvio otra antes, que el reintento la vea
-                ticket.setResueltoEn(null);
-                if (gestorDefault != null) ticket.setAsignadoA(gestorDefault);
+            // Uno resuelto a mano sin operacion no se reabre cada mañana
+            if (dias > DIAS_LIMITE_SIN_COTEJAR && ticket.getResueltoEn() == null) {
+                abrirIncidenciaAutomatica(ticket, "SIN_COTEJAR_1_MES", "han pasado más de " + DIAS_LIMITE_SIN_COTEJAR
+                        + " días desde la operación sin encontrar una factura que la cubra", gestorDefault);
                 escalados.add(ticket);
             }
         }
@@ -558,10 +606,7 @@ public class TicketService {
         ticket.setOperacionCotejada(operacion);
         String discrepancia = detectarDiscrepancia(ticket, operacion);
         if (discrepancia != null) {
-            ticket.setEstadoCotejo("INCIDENCIA");
-            ticket.setTipoIncidencia(discrepancia);
-            ticket.setObservaciones("Auto-detectado: " + describeDiscrepancia(discrepancia, ticket, operacion));
-            if (gestorDefault != null) ticket.setAsignadoA(gestorDefault);
+            abrirIncidenciaAutomatica(ticket, discrepancia, describeDiscrepancia(discrepancia, ticket, operacion), gestorDefault);
         } else {
             ticket.setEstadoCotejo("COTEJADO");
         }
@@ -688,6 +733,8 @@ public class TicketService {
      * claramente mas que la segunda (al menos el doble de cerca), se elige esa;
      * si estan empatadas o demasiado cerca entre si, es ambiguo de verdad y se
      * deja para revision manual (MULTIPLE) en vez de arriesgar un cotejo erroneo.
+     * Si varias cuadran con el importe del ticket (a menos de 0,10 €), gana la
+     * mas cercana en hora.
      */
     private Operacion elegirMejorCandidata(List<Operacion> candidatas, Ticket ticket) {
         if (candidatas.isEmpty()) {
@@ -704,11 +751,32 @@ public class TicketService {
         BigDecimal mejorDiff = diffImporte(ordenadas.get(0), ticket);
         BigDecimal segundaDiff = diffImporte(ordenadas.get(1), ticket);
 
+        if (segundaDiff.compareTo(MARGEN_IMPORTE) < 0) {
+            // Varias cuadran con el importe (dos prepagos de 50 € con la misma tarjeta): decide la hora
+            return masCercanaEnHora(ordenadas.stream()
+                    .filter(op -> diffImporte(op, ticket).compareTo(MARGEN_IMPORTE) < 0).toList(), ticket);
+        }
         if (mejorDiff.compareTo(segundaDiff) == 0) {
             return null; // empate real, no hay forma de saber cual es
         }
         boolean claramenteMejor = segundaDiff.compareTo(mejorDiff.multiply(BigDecimal.valueOf(2))) >= 0;
         return claramenteMejor ? ordenadas.get(0) : null;
+    }
+
+    /** Misma tolerancia que OperacionRepository.findParaCotejo. */
+    private static final BigDecimal MARGEN_IMPORTE = new BigDecimal("0.10");
+
+    /** La mas cercana en hora al ticket; null si empatan. */
+    private Operacion masCercanaEnHora(List<Operacion> candidatas, Ticket ticket) {
+        List<Operacion> porHora = candidatas.stream()
+                .sorted(Comparator.comparing(op -> distanciaEnHora(op, ticket)))
+                .toList();
+        return distanciaEnHora(porHora.get(0), ticket).compareTo(distanciaEnHora(porHora.get(1), ticket)) < 0
+                ? porHora.get(0) : null;
+    }
+
+    private java.time.Duration distanciaEnHora(Operacion op, Ticket ticket) {
+        return java.time.Duration.between(ticket.getFechaHora(), op.getFechaHora()).abs();
     }
 
     private BigDecimal diffImporte(Operacion op, Ticket ticket) {
@@ -729,8 +797,8 @@ public class TicketService {
                     "Litros ticket: %.2f vs operación: %.2f (diferencia >10%%)",
                     ticket.getLitros(), op.getCantidad());
             case "FECHA_INCORRECTA" -> String.format(
-                    "Fecha ticket: %s vs operación: %s (diferencia >4h)",
-                    ticket.getFechaHora(), op.getFechaHora());
+                    "Fecha ticket: %s vs operación: %s (diferencia >%d min)",
+                    ticket.getFechaHora(), op.getFechaHora(), MINUTOS_LIMITE_DIFERENCIA_FECHA);
             default -> tipo;
         };
     }
@@ -761,6 +829,11 @@ public class TicketService {
     public TicketDTO vincularOperacion(Long id, Long operacionId) {
         Ticket ticket = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", id));
+        if (ticket.getOperacionCotejada() != null && !ticket.getOperacionCotejada().getId().equals(operacionId)) {
+            throw new BusinessException(
+                    "Este ticket ya está vinculado a otra operación — desvincúlalo primero si quieres cambiarla",
+                    "operacionId");
+        }
         Operacion operacion = operacionRepository.findById(operacionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Operacion", operacionId));
 
@@ -893,7 +966,9 @@ public class TicketService {
                 .map(LineaOcrDTO::fechaHora)
                 .filter(java.util.Objects::nonNull)
                 .min(LocalDateTime::compareTo)
-                .orElseGet(LocalDateTime::now);
+                // Sin fecha no se inventa: la hora de subida (UTC en el servidor) no es la del repostaje y no cotejaria
+                .orElseThrow(() -> new BusinessException(
+                        "El ticket no tiene fecha y hora: escríbelas antes de enviarlo", "fechaHora"));
         BigDecimal importeTotal = lineas.stream()
                 .map(LineaOcrDTO::importeTotal)
                 .filter(java.util.Objects::nonNull)

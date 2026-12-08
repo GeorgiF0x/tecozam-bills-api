@@ -1179,24 +1179,29 @@ class TicketServiceTest {
 
     // ── resueltoEn al reabrir una incidencia automatica ──
 
+    // B2 (auditoria final): antes estos dos casos reabrian la incidencia y borraban resueltoEn.
+    // Una incidencia resuelta a mano sin operacion no se reabre sola; solo cambia si llega su operacion.
+
     @Test
-    @DisplayName("al reabrir como INCIDENCIA OPERACION_NO_EXISTE un ticket ya resuelto antes (resolverIncidencia lo devolvio a PENDIENTE), borra resueltoEn para que se pueda reintentar")
-    void cotejarPendientes_reabreOperacionNoExiste_borraResueltoEn() {
+    @DisplayName("B2: un ticket resuelto a mano sin operacion (resolverIncidencia lo dejo PENDIENTE) no vuelve a OPERACION_NO_EXISTE en el cotejo")
+    void cotejarPendientes_resueltoSinOperacion_noSeReabre() {
         Ticket ticket = ticketReintentable("PENDIENTE", null, null);
         ticket.setResueltoEn(LocalDateTime.of(2026, 10, 20, 9, 0));
 
         when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
         when(usuarioRepository.findAll()).thenReturn(List.of());
 
-        service.cotejarPendientes();
+        var resultado = service.cotejarPendientes();
 
-        assertThat(ticket.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
-        assertThat(ticket.getResueltoEn()).isNull();
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(ticket.getTipoIncidencia()).isNull();
+        assertThat(ticket.getResueltoEn()).isEqualTo(LocalDateTime.of(2026, 10, 20, 9, 0));
+        assertThat(resultado.incidencias()).isZero();
     }
 
     @Test
-    @DisplayName("escalarTicketsAntiguos borra resueltoEn al abrir la INCIDENCIA SIN_COTEJAR_1_MES, para que el cotejo pueda reintentarla")
-    void escalarTicketsAntiguos_borraResueltoEn() {
+    @DisplayName("B2: el escalado de las 08:30 no reabre como SIN_COTEJAR_1_MES un ticket resuelto a mano sin operacion")
+    void escalarTicketsAntiguos_resueltoSinOperacion_noSeReabre() {
         Ticket viejo = Ticket.builder()
                 .estadoCotejo("PENDIENTE")
                 .fechaHora(LocalDateTime.now().minusDays(35))
@@ -1207,10 +1212,11 @@ class TicketServiceTest {
         when(ticketRepository.findByEstadoCotejoIn(List.of("PENDIENTE", "SIN_COINCIDENCIA"))).thenReturn(List.of(viejo));
         when(usuarioRepository.findAll()).thenReturn(List.of());
 
-        service.escalarTicketsAntiguos();
+        int escalados = service.escalarTicketsAntiguos();
 
-        assertThat(viejo.getTipoIncidencia()).isEqualTo("SIN_COTEJAR_1_MES");
-        assertThat(viejo.getResueltoEn()).isNull();
+        assertThat(escalados).isZero();
+        assertThat(viejo.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(viejo.getResueltoEn()).isNotNull();
     }
 
     // ── Asignacion en el reintento ──
@@ -1331,5 +1337,272 @@ class TicketServiceTest {
 
         assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
         assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    // ── Auditoria final, unidad B (odd/tasks/auditoria-final-y-regresion.md, T2b) ──
+
+    private static final List<String> REINTENTABLES = List.of("SIN_COINCIDENCIA", "INCIDENCIA", "MULTIPLE");
+
+    @Test
+    @DisplayName("B1: el cotejo no borra la observacion de la persona: «vehículo prestado» sigue tras OPERACION_NO_EXISTE y tras cotejarse al llegar la factura")
+    void cotejo_conservaLaObservacionDeLaPersona() {
+        Ticket ticket = ticketReintentable("PENDIENTE", null, "vehículo prestado");
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
+        assertThat(ticket.getObservaciones()).startsWith("Auto-detectado").contains("vehículo prestado");
+
+        // Llega la factura con su operacion
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of());
+        when(ticketRepository.findByEstadoCotejoIn(REINTENTABLES)).thenReturn(List.of(ticket));
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("2025"))).thenReturn(List.of(operacionTicket508()));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getTipoIncidencia()).isNull();
+        assertThat(ticket.getObservaciones()).isEqualTo("vehículo prestado");
+    }
+
+    @Test
+    @DisplayName("B1: una incidencia de precio en un ticket OCR conserva «Recibo: N | Revisar: …» y, al reevaluarse y cuadrar, vuelve a quedar solo ese texto")
+    void cotejo_conservaLaObservacionDelOcr() {
+        String ocr = "OCR validado con PIN — Recibo: 4471 | Revisar: precio/litro fuera de rango";
+        Ticket ticket = ticketMoeve4814();
+        ticket.setObservaciones(ocr);
+        Operacion conOtroPrecio = operacionMoeve4814();
+        conOtroPrecio.setDtoTotal(null); // sin descuento: 59,48 frente a 55,95 no cuadra
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("4814"))).thenReturn(List.of(conOtroPrecio));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("PRECIO_NO_CONCUERDA");
+        assertThat(ticket.getObservaciones()).startsWith("Auto-detectado").endsWith(ocr);
+
+        // La factura se corrige y ya trae el descuento: la reevaluacion la da por buena
+        conOtroPrecio.setDtoTotal(new BigDecimal("-3.527"));
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of());
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getObservaciones()).isEqualTo(ocr);
+    }
+
+    @Test
+    @DisplayName("B2: resuelta «pagado en efectivo» una SIN_COTEJAR_1_MES sin operacion, sigue resuelta tras el escalado y el cotejo")
+    void resolverSinOperacion_sigueResueltaTrasEscaladoYCotejo() {
+        Ticket ticket = ticketReintentable("INCIDENCIA", "SIN_COTEJAR_1_MES",
+                "Auto-detectado: han pasado más de 30 días desde la operación sin encontrar una factura que la cubra");
+        ticket.setFechaHora(LocalDateTime.now().minusDays(40));
+        when(ticketRepository.findById(9L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        service.resolverIncidencia(9L, "pagado en efectivo");
+
+        when(ticketRepository.findByEstadoCotejoIn(List.of("PENDIENTE", "SIN_COINCIDENCIA"))).thenReturn(List.of(ticket));
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        service.escalarTicketsAntiguos();
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isNotEqualTo("INCIDENCIA");
+        assertThat(ticket.getResueltoEn()).isNotNull();
+        assertThat(ticket.getNotasResolucion()).isEqualTo("pagado en efectivo");
+    }
+
+    @Test
+    @DisplayName("B2: si despues llega la operacion de un ticket resuelto sin operacion, el cotejo lo vincula igual")
+    void resueltoSinOperacion_siLlegaSuOperacion_seCoteja() {
+        Ticket ticket = ticketReintentable("PENDIENTE", null, null);
+        ticket.setResueltoEn(LocalDateTime.of(2026, 10, 20, 9, 0));
+        Operacion operacion = operacionTicket508();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("2025"))).thenReturn(List.of(operacion));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+    }
+
+    private Operacion operacionDeFactura(long facturaId) {
+        com.tecozam.bills.factura.domain.Factura factura = new com.tecozam.bills.factura.domain.Factura();
+        factura.setId(facturaId);
+        Operacion op = operacionTicket508();
+        op.setFactura(factura);
+        return op;
+    }
+
+    @Test
+    @DisplayName("B3: borrar y reimportar una factura no convierte en COTEJADO una INCIDENCIA marcada a mano (p. ej. un fraude): sigue en INCIDENCIA")
+    void eliminarYReimportarFactura_noCotejaUnaIncidenciaMarcadaAMano() {
+        Ticket fraude = ticketReintentable("INCIDENCIA", "OTRO", "Sospecha de fraude: repostaje fuera de ruta");
+        fraude.setOperacionCotejada(operacionDeFactura(70L));
+        Ticket cotejado = ticketReintentable("INCIDENCIA", "PRECIO_NO_CONCUERDA",
+                "Auto-detectado: Importe ticket: 107,00€ vs operación: 90,00€ (diferencia >5%)\nNota del gestor");
+        cotejado.setOperacionCotejada(operacionDeFactura(70L));
+        cotejado.setResueltoEn(LocalDateTime.of(2026, 10, 20, 9, 0));
+        List<Ticket> todos = List.of(fraude, cotejado);
+        when(ticketRepository.findByOperacionCotejadaFacturaId(70L)).thenReturn(todos);
+
+        service.desvincularPorFactura(70L);
+
+        assertThat(fraude.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(fraude.getOperacionCotejada()).isNull();
+        assertThat(fraude.getTipoIncidencia()).isEqualTo("OTRO");
+        assertThat(cotejado.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(cotejado.getOperacionCotejada()).isNull();
+        assertThat(cotejado.getTipoIncidencia()).isNull();
+        assertThat(cotejado.getResueltoEn()).isNull();
+        assertThat(cotejado.getObservaciones()).isEqualTo("Nota del gestor");
+
+        // Reimportada la factura, el cotejo encuentra la operacion de nuevo
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenAnswer(inv ->
+                todos.stream().filter(t -> "PENDIENTE".equals(t.getEstadoCotejo())).toList());
+        when(ticketRepository.findByEstadoCotejoIn(REINTENTABLES)).thenAnswer(inv ->
+                todos.stream().filter(t -> REINTENTABLES.contains(t.getEstadoCotejo())).toList());
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("2025"))).thenReturn(List.of(operacionTicket508()));
+
+        service.cotejarPendientes();
+
+        assertThat(fraude.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(fraude.getOperacionCotejada()).isNull();
+        assertThat(cotejado.getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    @Test
+    @DisplayName("B4: dos prepagos de 50,00 € con la misma tarjeta a las 10:00 y a las 11:30: el ticket de las 10:00 se coteja con la de las 10:00, no queda MULTIPLE")
+    void cotejarPendientes_mismoImporte_ganaLaMasCercanaEnHora() {
+        Ticket ticket = Ticket.builder().estadoCotejo("PENDIENTE").fechaHora(LocalDateTime.of(2026, 7, 1, 10, 0))
+                .importeTotal(new BigDecimal("50.00")).numTarjeta4ultimos("5614").build();
+        Operacion las10 = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 10, 0)).importeTotal(new BigDecimal("50.00")).build();
+        Operacion las1130 = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 11, 30)).importeTotal(new BigDecimal("50.00")).build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("5614"))).thenReturn(List.of(las1130, las10));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(las10);
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    @Test
+    @DisplayName("B4: dos operaciones dentro de 0,10 € del ticket (49,95 y 50,05) a la misma distancia en hora siguen siendo MULTIPLE")
+    void cotejarPendientes_mismoImporteYMismaDistancia_sigueMultiple() {
+        Ticket ticket = Ticket.builder().estadoCotejo("PENDIENTE").fechaHora(LocalDateTime.of(2026, 7, 1, 10, 0))
+                .importeTotal(new BigDecimal("50.00")).numTarjeta4ultimos("5614").build();
+        Operacion antes = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 9, 50)).importeTotal(new BigDecimal("49.95")).build();
+        Operacion despues = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 10, 10)).importeTotal(new BigDecimal("50.05")).build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("5614"))).thenReturn(List.of(antes, despues));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("MULTIPLE");
+        assertThat(ticket.getOperacionCotejada()).isNull();
+    }
+
+    @Test
+    @DisplayName("B5: una incidencia automatica nueva sobre un ticket resuelto antes no arrastra el «Resuelto en» de la anterior")
+    void cotejarPendientes_incidenciaNueva_borraResueltoEnAnterior() {
+        Ticket ticket = ticketReintentable("PENDIENTE", null, null);
+        ticket.setResueltoEn(LocalDateTime.of(2026, 10, 20, 9, 0));
+        Operacion conOtroImporte = Operacion.builder().fechaHora(ticket.getFechaHora()).importeTotal(new BigDecimal("50.00")).build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("2025"))).thenReturn(List.of(conOtroImporte));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("PRECIO_NO_CONCUERDA");
+        assertThat(ticket.getResueltoEn()).isNull();
+    }
+
+    @Test
+    @DisplayName("B6: el texto de FECHA_INCORRECTA dice el umbral real (90 min), no «>4h»")
+    void cotejarPendientes_fechaIncorrecta_textoConElUmbralReal() {
+        Ticket ticket = Ticket.builder().estadoCotejo("PENDIENTE").fechaHora(LocalDateTime.of(2026, 7, 1, 10, 0))
+                .importeTotal(new BigDecimal("50.00")).numTarjeta4ultimos("5614").build();
+        Operacion lejana = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 11, 45)).importeTotal(new BigDecimal("50.00")).build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("5614"))).thenReturn(List.of(lejana));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("FECHA_INCORRECTA");
+        assertThat(ticket.getObservaciones()).contains("90 min").doesNotContain("4h");
+    }
+
+    @Test
+    @DisplayName("B7: si el precio ya cuadra con el descuento pero los litros no, la incidencia pasa a LITROS_NO_COINCIDEN con su texto")
+    void cotejarPendientes_precioYaCuadraPeroLitrosNo_pasaALitros() {
+        Operacion operacion = operacionMoeve4814(); // 36,36 L
+        Ticket ticket = ticketMoeve4814();
+        ticket.setLitros(new BigDecimal("45.00"));
+        ticket.setEstadoCotejo("INCIDENCIA");
+        ticket.setTipoIncidencia("PRECIO_NO_CONCUERDA");
+        ticket.setObservaciones("Auto-detectado: Importe ticket: 59,48€ vs operación: 55,95€ (diferencia >5%)");
+        ticket.setOperacionCotejada(operacion);
+        when(ticketRepository.findIncidenciasPrecioNoConcuerda()).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("LITROS_NO_COINCIDEN");
+        assertThat(ticket.getObservaciones()).startsWith("Auto-detectado: Litros ticket");
+    }
+
+    @Test
+    @DisplayName("B8: un ticket OCR sin fecha no se crea con la hora de subida (UTC en el servidor): error claro y no se guarda")
+    void createOcrValidado_sinFecha_lanzaErrorClaro() {
+        UsuarioCampo campo = new UsuarioCampo();
+        campo.setUsername("campo1");
+        campo.setTrabajador(trabajador);
+        when(usuarioCampoRepository.findByUsername("campo1")).thenReturn(Optional.of(campo));
+        when(tarjetaRepository.findById(200L)).thenReturn(Optional.of(tarjeta));
+        when(tarjetaAsignacionRepository.findActivaByTarjetaIdAndTrabajadorId(eq(200L), eq(2L), any(LocalDate.class)))
+                .thenReturn(Optional.of(new TarjetaAsignacion()));
+        when(vehiculoRepository.findById(1L)).thenReturn(Optional.of(vehiculo));
+        CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
+                200L, null, CategoriaRecurso.VEHICULO, 1L, 5L, null, TipoGasto.COMBUSTIBLE,
+                List.of(new LineaOcrDTO(0, "E.S. SIN FECHA", null, "GASOLEO", null, null, null,
+                        new BigDecimal("28.56"), new BigDecimal("1.961"), new BigDecimal("52.30"))));
+
+        assertThatThrownBy(() -> service.createOcrValidado("campo1", request, request.lineas(), List.of()))
+                .isInstanceOf(com.tecozam.bills.shared.infrastructure.exception.BusinessException.class)
+                .hasMessageContaining("fecha");
+        verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    @Test
+    @DisplayName("B15: vincular a mano un ticket que ya tiene otra operacion da error claro: no se cambia sin desvincular antes")
+    void vincularOperacion_ticketYaVinculadoAOtra_lanzaExcepcion() {
+        Operacion actual = Operacion.builder().importeTotal(new BigDecimal("50.00")).build();
+        actual.setId(400L);
+        Ticket ticket = Ticket.builder().estadoCotejo("COTEJADO").operacionCotejada(actual).build();
+        ticket.setId(2L);
+        Operacion otra = Operacion.builder().importeTotal(new BigDecimal("50.00")).build();
+        otra.setId(500L);
+        when(ticketRepository.findById(2L)).thenReturn(Optional.of(ticket));
+        org.mockito.Mockito.lenient().when(operacionRepository.findById(500L)).thenReturn(Optional.of(otra));
+        org.mockito.Mockito.lenient().when(ticketRepository.findByOperacionCotejadaIdActivos(500L)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.vincularOperacion(2L, 500L))
+                .isInstanceOf(com.tecozam.bills.shared.infrastructure.exception.BusinessException.class)
+                .hasMessageContaining("desvincúl");
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(actual);
+        verify(ticketRepository, never()).save(any(Ticket.class));
     }
 }
