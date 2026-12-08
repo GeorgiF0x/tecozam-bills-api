@@ -18,12 +18,12 @@ Rama: main en los tres repos, con commits por unidad. El push de los frontends l
 ## Tasks
 
 - [x] T1 (S1): 4 revisiones en paralelo, solo lectura: cotejo/facturas, resto del backend, web y PWA. Ruta: delegada (Mapping trigger: unos 480 ficheros, fuera del presupuesto inline).
-- [ ] T2a (S1): unidad A, backend: seguridad, usuarios, maestros y préstamos. Rama main. Ruta: delegada.
-- [ ] T2b (S1): unidad B, backend: cotejo, tickets y facturas, más el endpoint `desvincular` para la web. Worktree `../tecozam-bills-api-worktrees/cotejo`, rama `fix/auditoria-cotejo`. Ruta: delegada. Commits 62480be, e9b6638 y 173be10: suite 580/580 en BD Flyway. Pendiente: verificador independiente y RDD (alto riesgo, item 2).
-- [ ] T2c (S1): unidad C, App: sesión, fotos, formularios y DTO. Ruta: delegada. Commits 6614413 y 86d68d6: tsc y build OK, e2e 11/11 con la API simulada. Pendiente: verificador y RDD (item 2).
-- [ ] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada. Commits d3acce0, ee3ead1 y 7e63eb6: tsc y build OK, e2e 17/17 con la API simulada. Retira el botón OCR y el centro de coste del ticket manual. Pendiente: verificador y RDD (item 2).
+- [x] T2a (S1): unidad A, backend: seguridad, usuarios, maestros y préstamos. Rama main. Ruta: delegada. Commits 3fbd316, e9e5513 y la corrección e0bed71. Verificada; RDD A1 y A2 aprobada.
+- [x] T2b (S1): unidad B, backend: cotejo, tickets y facturas, más el endpoint `desvincular` para la web. Worktree `../tecozam-bills-api-worktrees/cotejo`, rama `fix/auditoria-cotejo`. Ruta: delegada. Commits 62480be, e9b6638 y 173be10: suite 580/580 en BD Flyway. Merge 3c8ec99. Verificada sin bloqueantes; RDD aprobada.
+- [x] T2c (S1): unidad C, App: sesión, fotos, formularios y DTO. Ruta: delegada. Commits 6614413, 86d68d6 y 7590b70: tsc y build OK, e2e 11/11 con la API simulada. Verificada; RDD aprobada.
+- [x] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada. Commits d3acce0, ee3ead1 y 7e63eb6: tsc y build OK, e2e 17/17 con la API simulada. Retira el botón OCR y el centro de coste del ticket manual. Corrección cba9a10. Verificada; RDD aprobada.
 - [x] T3 (S2): comando para pasar la suite contra una BD Flyway creada desde cero. Ruta: inline. Commits 1bd9c24 y 45b0337 (`MSSQL_BD`).
-- [ ] T4 (S2): batería E2E de flujos críticos (1bea2ef, 11/11 contra la demo). Pendiente: añadir la regresión de los arreglos de T2. Ruta: inline.
+- [x] T4 (S2): batería E2E de flujos críticos (1bea2ef). Se le añaden `regresion/web` (18), `regresion/pwa/auditoria-app` (11) y `regresion/api/permisos-por-rol` (6fd4107). Contra la demo con el backend nuevo: `regresion-api` 12/12. Ruta: inline.
 - [ ] T5 (S3): versión, guía y entrega. Ruta: inline.
 
 Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con superficies disjuntas, que se lanzan juntas en un turno. A y B comparten repositorio, así que B va en un worktree y cada una usa su propia BD (`MSSQL_BD`) para que no choquen `target/` ni los datos.
@@ -63,4 +63,10 @@ Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con sup
   - Avisos no bloqueantes:
     - web: comentario obsoleto en tickets, claves de `invalidar-cotejo`;
     - App: caché de sesión sin conexión, `api-client:136-148`, `utils:35-52`, atrás en `escanear` y página del PIN.
+- **L6 (2026-12-08):** cierre técnico.
+  - RDD del backend partido en candidatos aprobados y confirmados: script, B, A1, A2 y la corrección e0bed71.
+    - La herramienta sigue viendo como pendiente el rango 9a312c3..HEAD de main entero, porque el merge 3c8ec99 junta dos tramos revisados por separado.
+  - Backend subido a main (e0bed71) y desplegado en la demo: el endpoint `desvincular` responde.
+  - Guía `GUIAS/GUIA-ACTUALIZACION-2026-12-08.pdf` (8 páginas) y `GUIAS/NOVEDADES-2026-12-08.pdf` (2 páginas) actualizadas con la auditoría y con la lista de lo que queda fuera.
+  - Pendiente (decisión del usuario): subir web y App a main, y después enviar la guía a Diego.
 
