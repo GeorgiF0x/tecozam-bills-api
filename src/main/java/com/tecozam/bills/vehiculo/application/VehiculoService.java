@@ -272,6 +272,9 @@ public class VehiculoService {
     }
 
     private EstadoRecurso parseEstado(String estadoStr) {
+        if (estadoStr == null) {
+            throw new BusinessException("Falta el estado. Valores permitidos: DISPONIBLE, PRESTADO, BLOQUEADO, BAJA");
+        }
         try {
             return EstadoRecurso.valueOf(estadoStr.toUpperCase());
         } catch (IllegalArgumentException e) {

@@ -18,6 +18,7 @@ import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.shared.infrastructure.exception.DuplicateResourceException;
 import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
 import com.tecozam.bills.tarjeta.domain.Tarjeta;
+import com.tecozam.bills.tarjeta.domain.TarjetaNumeroNormalizer;
 import com.tecozam.bills.tarjeta.domain.TarjetaAsignacion;
 import com.tecozam.bills.tarjeta.dto.AsignarTarjetaRequest;
 import com.tecozam.bills.tarjeta.dto.CreateTarjetaRequest;
@@ -77,15 +78,16 @@ public class TarjetaService {
     }
 
     public TarjetaDTO create(CreateTarjetaRequest request) {
-        if (tarjetaRepository.existsByNumeroTarjeta(request.numeroTarjeta())) {
-            throw new DuplicateResourceException("Tarjeta", "numeroTarjeta", request.numeroTarjeta());
-        }
-
         Proveedor proveedor = proveedorRepository.findById(request.proveedorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Proveedor", request.proveedorId()));
 
+        String numero = TarjetaNumeroNormalizer.canonicalSiSeConoce(request.numeroTarjeta(), proveedor.getCodigo());
+        if (tarjetaRepository.existsByNumeroTarjeta(numero)) {
+            throw new DuplicateResourceException("Tarjeta", "numeroTarjeta", numero);
+        }
+
         Tarjeta tarjeta = Tarjeta.builder()
-                .numeroTarjeta(request.numeroTarjeta())
+                .numeroTarjeta(numero)
                 .alias(request.alias())
                 .proveedor(proveedor)
                 .estado(EstadoRecurso.DISPONIBLE)
@@ -108,15 +110,15 @@ public class TarjetaService {
         Tarjeta tarjeta = tarjetaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tarjeta", id));
 
-        if (!tarjeta.getNumeroTarjeta().equals(request.numeroTarjeta())
-                && tarjetaRepository.existsByNumeroTarjeta(request.numeroTarjeta())) {
-            throw new DuplicateResourceException("Tarjeta", "numeroTarjeta", request.numeroTarjeta());
-        }
-
         Proveedor proveedor = proveedorRepository.findById(request.proveedorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Proveedor", request.proveedorId()));
 
-        tarjeta.setNumeroTarjeta(request.numeroTarjeta());
+        String numero = TarjetaNumeroNormalizer.canonicalSiSeConoce(request.numeroTarjeta(), proveedor.getCodigo());
+        if (!tarjeta.getNumeroTarjeta().equals(numero) && tarjetaRepository.existsByNumeroTarjeta(numero)) {
+            throw new DuplicateResourceException("Tarjeta", "numeroTarjeta", numero);
+        }
+
+        tarjeta.setNumeroTarjeta(numero);
         tarjeta.setAlias(request.alias());
         tarjeta.setProveedor(proveedor);
 
@@ -229,6 +231,12 @@ public class TarjetaService {
         Tarjeta tarjeta = tarjetaRepository.findById(tarjetaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tarjeta", tarjetaId));
 
+        // Si la ocupa un prestamo, devolverla aqui la dejaba DISPONIBLE con el
+        // prestamo aun ACTIVO y se podia volver a prestar (doble prestamo).
+        if (prestamoRepository.existsByTarjetaIdAndEstadoIn(tarjetaId, List.of("ACTIVO", "VENCIDO"))) {
+            throw new BusinessException("La tarjeta tiene un préstamo activo: devuélvela desde Préstamos");
+        }
+
         // Cierra asignación activa (ver comentario en asignar() sobre por que
         // se usa ayer y no hoy).
         tarjetaAsignacionRepository.findActivaByTarjetaId(tarjetaId, LocalDate.now())
@@ -237,7 +245,9 @@ public class TarjetaService {
                     tarjetaAsignacionRepository.save(asignacion);
                 });
 
-        tarjeta.setEstado(EstadoRecurso.DISPONIBLE);
+        if (tarjeta.getEstado() == EstadoRecurso.PRESTADO) {
+            tarjeta.setEstado(EstadoRecurso.DISPONIBLE);
+        }
         tarjeta = tarjetaRepository.save(tarjeta);
 
         log.info("Tarjeta {} devuelta (id={})", tarjeta.getNumeroTarjeta(), tarjetaId);

@@ -79,7 +79,11 @@ public final class TarjetaXlsxRowParser {
                     "La columna Proveedor es obligatoria"));
         }
 
-        return Optional.of(new FilaTarjetaImportada(numeroTarjeta, alias, codigoProveedor, null));
+        // Longitudes de la BD del cliente (Flyway): una celda mas larga daba 500 en todo el import
+        String largo = numeroTarjeta.length() > 50 ? "La columna Numero Tarjeta no puede superar 50 caracteres"
+                : alias.length() > 100 ? "La columna Alias no puede superar 100 caracteres"
+                : null;
+        return Optional.of(new FilaTarjetaImportada(numeroTarjeta, alias, codigoProveedor, largo));
     }
 
     private String leerCelda(Row row, Map<String, Integer> headers, String key) {

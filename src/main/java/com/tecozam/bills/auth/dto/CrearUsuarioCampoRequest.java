@@ -17,12 +17,16 @@ public record CrearUsuarioCampoRequest(
         String password,
 
         @NotBlank(message = "El nombre es obligatorio")
+        @Size(max = 100)
         String nombre,
 
+        @Size(max = 100)
         String apellidos,
 
+        @Size(max = 20)
         String dni,
 
+        @Size(max = 20)
         String telefono
 ) {
 }

@@ -77,10 +77,20 @@ public class VehiculoPdfImportController {
     @Operation(summary = "Previsualiza el import de vehiculos/maquinaria desde un PDF (extraccion con IA)",
             description = "Extrae filas candidatas con IA y las valida con las mismas reglas del import Excel, "
                     + "SIN persistir nada todavia. El resultado se revisa/edita en el frontend antes de confirmar.")
-    public ResponseEntity<ImportPdfPreviewDTO> preview(@RequestPart("file") MultipartFile file) throws Exception {
+    public ResponseEntity<ImportPdfPreviewDTO> preview(@RequestPart("file") MultipartFile file) {
         byte[] bytes = leerArchivo(file);
         validarEsPdf(bytes);
-        List<JsonNode> filasCrudas = extractorService.extraerFilas(bytes, SYSTEM_PROMPT, buildJsonSchema());
+        List<JsonNode> filasCrudas;
+        try {
+            filasCrudas = extractorService.extraerFilas(bytes, SYSTEM_PROMPT, buildJsonSchema());
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("[VehiculoPdfImportController] Error extrayendo filas del PDF: {}", e.getMessage(), e);
+            throw new BusinessException(
+                    "No se pudo procesar el PDF de vehículos. Verifica que el archivo sea correcto y "
+                            + "vuelve a intentarlo. Detalle técnico: " + e.getMessage());
+        }
         return ResponseEntity.ok(new ImportPdfPreviewDTO(COLUMNAS, mapearYValidar(filasCrudas)));
     }
 

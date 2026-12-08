@@ -109,6 +109,21 @@ class TarjetaImportServiceIT {
     }
 
     @Test
+    void tarjetaRepsolConEspaciosYPrefijo0007_seGuardaComoLaCreaLaFactura() throws Exception {
+        proveedorRepository.findByCodigo("REPSOL").orElseGet(() -> proveedorRepository.save(
+                Proveedor.builder().codigo("REPSOL").nombre("Repsol").activo(true).build()));
+
+        ImportTarjetasAltaReportDTO report = importService.importar(excel(new String[][]{
+                {"0007 7078 9911 2233", "", "REPSOL"},
+                {"707899112233", "", "REPSOL"},
+        }));
+
+        assertThat(report.creados()).isEqualTo(1);
+        assertThat(report.existentes()).isEqualTo(1);
+        assertThat(tarjetaRepository.findByNumeroTarjeta("707899112233")).isPresent();
+    }
+
+    @Test
     void reimportarElMismoNumeroSeCuentaComoExistente() throws Exception {
         MultipartFile primero = excel(new String[][]{{NUMERO_1, "", PROVEEDOR_ACTIVO}});
         importService.importar(primero);

@@ -6,6 +6,6 @@ import jakarta.validation.constraints.Size;
 
 public record UpdateTarjetaRequest(
         @NotBlank @Size(max = 50) String numeroTarjeta,
-        String alias,
+        @Size(max = 100) String alias,
         @NotNull Long proveedorId
 ) {}

@@ -96,7 +96,13 @@ public final class VehiculoXlsxRowParser {
                     "El codigo de obra es obligatorio para categoria INDUSTRIAL_MAQUINARIA"));
         }
 
-        return Optional.of(new FilaVehiculoImportada(matricula, codigoObra, categoria, tipo, descripcion, null));
+        // Longitudes de la BD del cliente (Flyway): una celda mas larga daba 500 en todo el import
+        String largo = tipo.length() > 30 ? "La columna Tipo no puede superar 30 caracteres"
+                : matricula.length() > 20 ? "La matricula no puede superar 20 caracteres"
+                : codigoObra.length() > 50 ? "El codigo de obra no puede superar 50 caracteres"
+                : descripcion.length() > 300 ? "La descripcion no puede superar 300 caracteres"
+                : null;
+        return Optional.of(new FilaVehiculoImportada(matricula, codigoObra, categoria, tipo, descripcion, largo));
     }
 
     private String leerCelda(Row row, Map<String, Integer> headers, String key) {

@@ -46,4 +46,20 @@ class GlobalExceptionHandlerTest {
         assertThat(event.getThrowableProxy().getMessage()).isEqualTo("fallo inesperado en un servicio interno");
         assertThat(event.getFormattedMessage()).contains("/api/facturas/importar");
     }
+
+    @Test
+    void handleGeneric_violacionDeIntegridad_da409SinElSql() {
+        var ex = new org.springframework.dao.DataIntegrityViolationException(
+                "could not execute statement [The DELETE statement conflicted with the REFERENCE constraint "
+                        + "\"FK_aud_reclasif_tarjetas_viat\"] [delete from viats where id=?]");
+        ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("DELETE", "/api/viats/7"));
+
+        var response = handler.handleGeneric(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().message())
+                .doesNotContainIgnoringCase("constraint")
+                .doesNotContainIgnoringCase("delete")
+                .doesNotContain("FK_");
+    }
 }

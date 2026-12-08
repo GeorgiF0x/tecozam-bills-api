@@ -62,6 +62,21 @@ public final class TarjetaNumeroNormalizer {
     }
 
     /**
+     * Como {@link #canonical}, pero para el alta y la edición manual de tarjetas,
+     * que admiten cualquier proveedor: si el proveedor no tiene regla propia, el
+     * número se queda como llega (sin espacios a los lados). Así una tarjeta
+     * tecleada con espacios o con el prefijo 0007 queda igual que la que crea la
+     * importación de la factura, y no se duplica.
+     */
+    public static String canonicalSiSeConoce(String raw, String codigoProveedor) {
+        String proveedor = codigoProveedor == null ? "" : codigoProveedor.trim().toUpperCase();
+        if (ALIAS_REPSOL.contains(proveedor) || ALIAS_CEPSA.contains(proveedor)) {
+            return canonical(raw, proveedor);
+        }
+        return raw == null ? null : raw.trim();
+    }
+
+    /**
      * Indica si el número (tras quitar espacios) lleva el prefijo Repsol
      * conocido ({@code 0007}). Señal estructural usada para reclasificar
      * automáticamente a VIAT las filas de un listado Repsol declarado como

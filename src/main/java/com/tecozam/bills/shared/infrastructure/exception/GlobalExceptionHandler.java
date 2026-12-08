@@ -3,6 +3,7 @@ package com.tecozam.bills.shared.infrastructure.exception;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -133,6 +134,15 @@ public class GlobalExceptionHandler {
         String path = "";
         if (request instanceof ServletWebRequest servletRequest) {
             path = servletRequest.getRequest().getRequestURI();
+        }
+        // Clave unica, referencia o NOT NULL de la BD: 409 con un mensaje para el
+        // usuario. El detalle (con el SQL) solo va al log.
+        if (ex instanceof DataIntegrityViolationException) {
+            log.warn("Conflicto con los datos guardados en {}: {}", path, ex.getMessage());
+            return buildResponse(HttpStatus.CONFLICT,
+                    "No se puede completar la operación: choca con otros datos ya guardados "
+                            + "(un registro repetido o con historial asociado).",
+                    request, null);
         }
         // Excepciones de Spring MVC que ya traen su 4xx (ruta inexistente,
         // metodo no permitido, falta un parametro...): error del cliente, no 500

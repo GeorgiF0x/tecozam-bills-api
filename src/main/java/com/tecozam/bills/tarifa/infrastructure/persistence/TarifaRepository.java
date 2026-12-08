@@ -16,5 +16,10 @@ public interface TarifaRepository extends JpaRepository<Tarifa, Long> {
     boolean existsByProveedorId(Long proveedorId);
 
     @Query("SELECT t FROM Tarifa t WHERE t.proveedor.id = :proveedorId AND t.vigenteDesde <= :fecha AND (t.vigenteHasta IS NULL OR t.vigenteHasta >= :fecha) ORDER BY t.vigenteDesde DESC")
-    Optional<Tarifa> findVigenteEnFecha(@Param("proveedorId") Long proveedorId, @Param("fecha") LocalDate fecha);
+    List<Tarifa> findVigentesEnFecha(@Param("proveedorId") Long proveedorId, @Param("fecha") LocalDate fecha);
+
+    /** La mas reciente: con tarifas solapadas, un Optional directo daba IncorrectResultSize (500). */
+    default Optional<Tarifa> findVigenteEnFecha(Long proveedorId, LocalDate fecha) {
+        return findVigentesEnFecha(proveedorId, fecha).stream().findFirst();
+    }
 }

@@ -19,6 +19,19 @@ class SmtpEmailServiceTest {
     JavaMailSender mailSender;
 
     @Test
+    @DisplayName("si el servidor de correo falla, error de negocio claro en vez de 500 (auditoría 08/12/2026)")
+    void enviarInvitacionAdmin_fallaElSmtp_errorDeNegocio() {
+        SmtpEmailService service = new SmtpEmailService(mailSender, "noreply@ejemplo.es");
+        org.mockito.Mockito.doThrow(new org.springframework.mail.MailSendException("Connection refused"))
+                .when(mailSender).send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.enviarInvitacionAdmin(
+                        "ana@ejemplo.es", "Ana", "http://localhost:3000/invitacion/abc"))
+                .isInstanceOf(com.tecozam.bills.shared.infrastructure.exception.BusinessException.class)
+                .hasMessageContaining("correo");
+    }
+
+    @Test
     @DisplayName("enviarInvitacionAdmin manda al destinatario correcto con el link en el cuerpo")
     void enviarInvitacionAdmin_mandaAlDestinatarioConLinkEnCuerpo() {
         SmtpEmailService service = new SmtpEmailService(mailSender, "noreply@tecozam.com");

@@ -86,7 +86,17 @@ public class TarjetaPdfImportController {
                     + "resuelve contra BD en esta fase: una fila válida aquí puede aun así fallar al confirmar).")
     public ResponseEntity<ImportPdfPreviewDTO> preview(@RequestPart("file") MultipartFile file) throws Exception {
         byte[] bytes = validarPdf(file);
-        List<JsonNode> filasCrudas = extractorService.extraerFilas(bytes, SYSTEM_PROMPT, buildFilaSchema());
+        List<JsonNode> filasCrudas;
+        try {
+            filasCrudas = extractorService.extraerFilas(bytes, SYSTEM_PROMPT, buildFilaSchema());
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("[TarjetaPdfImportController] Error extrayendo filas del PDF: {}", e.getMessage(), e);
+            throw new BusinessException(
+                    "No se pudo procesar el PDF de tarjetas. Verifica que el archivo sea correcto y "
+                            + "vuelve a intentarlo. Detalle técnico: " + e.getMessage());
+        }
         List<FilaPreviewDTO> filas = mapearYValidar(filasCrudas);
         return ResponseEntity.ok(new ImportPdfPreviewDTO(COLUMNAS, filas));
     }

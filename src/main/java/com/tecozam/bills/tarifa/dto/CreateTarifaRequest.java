@@ -1,5 +1,7 @@
 package com.tecozam.bills.tarifa.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
@@ -10,12 +12,12 @@ public record CreateTarifaRequest(
     @NotNull LocalDate vigenteDesde,
     LocalDate vigenteHasta,
     String observaciones,
-    @NotNull List<PrecioInput> precios
+    @Valid @NotNull List<PrecioInput> precios
 ) {
     public record PrecioInput(
-        String producto,
+        @NotBlank String producto,
         String conceptoUnificado,
-        java.math.BigDecimal precioSinIva,
-        java.math.BigDecimal precioConIva
+        @NotNull java.math.BigDecimal precioSinIva,
+        @NotNull java.math.BigDecimal precioConIva
     ) {}
 }

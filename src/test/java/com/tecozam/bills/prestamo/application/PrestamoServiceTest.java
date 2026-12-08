@@ -3,6 +3,7 @@ package com.tecozam.bills.prestamo.application;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioRepository;
 import com.tecozam.bills.centrocoste.infrastructure.persistence.CentroCosteRepository;
+import com.tecozam.bills.prestamo.domain.Prestamo;
 import com.tecozam.bills.prestamo.dto.RecursoDisponibleDTO;
 import com.tecozam.bills.prestamo.infrastructure.persistence.PrestamoRepository;
 import com.tecozam.bills.shared.domain.enums.EstadoRecurso;
@@ -72,5 +73,34 @@ class PrestamoServiceTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).id()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("devolver un prestamo no pone DISPONIBLE un vehiculo dado de BAJA o BLOQUEADO mientras estaba prestado")
+    void devolucion_noReactivaUnRecursoDeBajaOBloqueado() {
+        for (EstadoRecurso estado : List.of(EstadoRecurso.BAJA, EstadoRecurso.BLOQUEADO)) {
+            Vehiculo vehiculo = Vehiculo.builder().matricula("1234-BAJ").estado(estado).build();
+            Prestamo prestamo = Prestamo.builder().tipoRecurso("VEHICULO").vehiculo(vehiculo).estado("ACTIVO").build();
+            when(prestamoRepository.findById(7L)).thenReturn(java.util.Optional.of(prestamo));
+            when(prestamoRepository.save(prestamo)).thenReturn(prestamo);
+
+            service.registrarDevolucion(7L, null);
+
+            assertThat(vehiculo.getEstado()).as("estado " + estado).isEqualTo(estado);
+            assertThat(prestamo.getEstado()).isEqualTo("DEVUELTO");
+        }
+    }
+
+    @Test
+    @DisplayName("devolver un prestamo sigue liberando el vehiculo PRESTADO (como antes)")
+    void devolucion_liberaElVehiculoPrestado() {
+        Vehiculo vehiculo = Vehiculo.builder().matricula("1234-PRE").estado(EstadoRecurso.PRESTADO).build();
+        Prestamo prestamo = Prestamo.builder().tipoRecurso("VEHICULO").vehiculo(vehiculo).estado("ACTIVO").build();
+        when(prestamoRepository.findById(8L)).thenReturn(java.util.Optional.of(prestamo));
+        when(prestamoRepository.save(prestamo)).thenReturn(prestamo);
+
+        service.registrarDevolucion(8L, null);
+
+        assertThat(vehiculo.getEstado()).isEqualTo(EstadoRecurso.DISPONIBLE);
     }
 }

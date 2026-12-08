@@ -5,6 +5,7 @@ import com.tecozam.bills.proveedor.infrastructure.persistence.ProveedorRepositor
 import com.tecozam.bills.shared.domain.enums.EstadoRecurso;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.tarjeta.domain.Tarjeta;
+import com.tecozam.bills.tarjeta.domain.TarjetaNumeroNormalizer;
 import com.tecozam.bills.tarjeta.dto.ImportTarjetasAltaReportDTO;
 import com.tecozam.bills.tarjeta.infrastructure.import_.FilaTarjetaImportada;
 import com.tecozam.bills.tarjeta.infrastructure.import_.TarjetaXlsxRowParser;
@@ -105,7 +106,9 @@ public class TarjetaImportService {
      * revision, sin duplicar dedupe/resolucion de proveedor/alta.
      */
     public ResultadoFila procesarFilaValidada(FilaTarjetaImportada fila) {
-        if (tarjetaRepository.existsByNumeroTarjeta(fila.numeroTarjeta())) {
+        // Mismo numero canonico que la tarjeta que crea la importacion de la factura
+        String numero = TarjetaNumeroNormalizer.canonicalSiSeConoce(fila.numeroTarjeta(), fila.codigoProveedor());
+        if (tarjetaRepository.existsByNumeroTarjeta(numero)) {
             return ResultadoFila.existente();
         }
 
@@ -115,7 +118,7 @@ public class TarjetaImportService {
         }
 
         tarjetaRepository.save(Tarjeta.builder()
-                .numeroTarjeta(fila.numeroTarjeta())
+                .numeroTarjeta(numero)
                 .alias(blankToNull(fila.alias()))
                 .proveedor(proveedor.get())
                 .estado(EstadoRecurso.DISPONIBLE)

@@ -7,6 +7,6 @@ public record CreateVehiculoRequest(
         @Size(max = 20) String matricula,
         @Size(max = 50) String codigoObra,
         String categoria,
-        @NotBlank String tipo,
+        @NotBlank @Size(max = 30) String tipo,
         @Size(max = 300) String descripcion
 ) {}

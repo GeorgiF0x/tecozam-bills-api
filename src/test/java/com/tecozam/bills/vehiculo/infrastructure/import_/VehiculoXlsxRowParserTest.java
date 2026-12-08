@@ -123,4 +123,19 @@ class VehiculoXlsxRowParserTest {
         assertThat(fila.get().esValida()).isFalse();
         assertThat(fila.get().errorValidacion()).contains("Categoria");
     }
+
+    @Test
+    @DisplayName("Textos mas largos que su columna: la fila va a errores en vez de dar 500 en todo el import")
+    void textosMasLargosQueLaColumnaSonInvalidos() {
+        assertThat(parser.validar("T".repeat(31), "1234ABC", "", "VEHICULO", "").orElseThrow().errorValidacion())
+                .contains("Tipo");
+        assertThat(parser.validar("Furgoneta", "M".repeat(21), "", "VEHICULO", "").orElseThrow().errorValidacion())
+                .contains("matricula");
+        assertThat(parser.validar("Grua", "", "C".repeat(51), "INDUSTRIAL_MAQUINARIA", "").orElseThrow().errorValidacion())
+                .contains("codigo de obra");
+        assertThat(parser.validar("Furgoneta", "1234ABC", "", "VEHICULO", "D".repeat(301)).orElseThrow().errorValidacion())
+                .contains("descripcion");
+        assertThat(parser.validar("T".repeat(30), "M".repeat(20), "C".repeat(50), "VEHICULO", "D".repeat(300))
+                .orElseThrow().esValida()).isTrue();
+    }
 }

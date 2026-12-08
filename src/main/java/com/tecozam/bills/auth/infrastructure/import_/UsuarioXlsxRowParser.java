@@ -121,7 +121,15 @@ public final class UsuarioXlsxRowParser {
             }
         }
 
-        return Optional.of(new FilaUsuarioImportada(tipo, username, password, nombre, apellidos, email, dni, telefono, rol, null));
+        // Longitudes de la BD del cliente (Flyway): una celda mas larga daba 500 en todo el import
+        String largo = username.length() > 80 ? "El username no puede superar 80 caracteres"
+                : nombre.length() > 100 ? "El nombre no puede superar 100 caracteres"
+                : apellidos.length() > 100 ? "Los apellidos no pueden superar 100 caracteres"
+                : email.length() > 150 ? "El email no puede superar 150 caracteres"
+                : dni.length() > 20 ? "El DNI no puede superar 20 caracteres"
+                : telefono.length() > 20 ? "El telefono no puede superar 20 caracteres"
+                : null;
+        return Optional.of(new FilaUsuarioImportada(tipo, username, password, nombre, apellidos, email, dni, telefono, rol, largo));
     }
 
     private FilaUsuarioImportada invalida(String tipo, String username, String password, String nombre,

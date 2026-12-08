@@ -99,4 +99,14 @@ class TarjetaXlsxRowParserTest {
         Optional<FilaTarjetaImportada> fila = parser.parse(sheet.getRow(1), headers);
         assertThat(fila).isEmpty();
     }
+
+    @Test
+    @DisplayName("Textos mas largos que su columna: la fila va a errores en vez de dar 500 en todo el import")
+    void textosMasLargosQueLaColumnaSonInvalidos() {
+        assertThat(parser.validar("9".repeat(51), "", "REPSOL").orElseThrow().errorValidacion())
+                .contains("Numero Tarjeta");
+        assertThat(parser.validar("70781234", "A".repeat(101), "REPSOL").orElseThrow().errorValidacion())
+                .contains("Alias");
+        assertThat(parser.validar("9".repeat(50), "A".repeat(100), "REPSOL").orElseThrow().esValida()).isTrue();
+    }
 }

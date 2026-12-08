@@ -218,6 +218,7 @@ class TarjetaServiceTest {
     @DisplayName("update rechaza el numero de tarjeta si ya lo tiene otra tarjeta distinta")
     void update_rechazaNumeroDuplicado() {
         when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+        when(proveedorRepository.findById(1L)).thenReturn(Optional.of(tarjeta.getProveedor()));
         when(tarjetaRepository.existsByNumeroTarjeta("8888888888888888")).thenReturn(true);
 
         UpdateTarjetaRequest request = new UpdateTarjetaRequest("8888888888888888", "Alias", 1L);
@@ -278,5 +279,83 @@ class TarjetaServiceTest {
                 .isInstanceOf(BusinessException.class);
         verify(tarjetaRepository, never()).delete(any(Tarjeta.class));
         verify(tarjetaRepository, never()).save(any(Tarjeta.class));
+    }
+
+    // ── Auditoría 08/12/2026: devolver y número de tarjeta normalizado ──
+
+    @Test
+    @DisplayName("devolver no pone DISPONIBLE una tarjeta dada de BAJA")
+    void devolver_tarjetaDeBaja_noLaPoneDisponible() {
+        tarjeta.setEstado(EstadoRecurso.BAJA);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+        when(tarjetaRepository.save(any(Tarjeta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TarjetaDTO dto = service.devolver(10114L);
+
+        assertThat(dto.estado()).isEqualTo("BAJA");
+    }
+
+    @Test
+    @DisplayName("devolver una tarjeta asignada la deja DISPONIBLE (como antes)")
+    void devolver_tarjetaPrestada_quedaDisponible() {
+        tarjeta.setEstado(EstadoRecurso.PRESTADO);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+        when(tarjetaRepository.save(any(Tarjeta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.devolver(10114L).estado()).isEqualTo("DISPONIBLE");
+    }
+
+    @Test
+    @DisplayName("devolver rechaza la tarjeta si tiene un préstamo activo: se devuelve desde Préstamos")
+    void devolver_conPrestamoActivo_rechaza() {
+        tarjeta.setEstado(EstadoRecurso.PRESTADO);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+        when(prestamoRepository.existsByTarjetaIdAndEstadoIn(eq(10114L), any())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.devolver(10114L)).isInstanceOf(BusinessException.class);
+        assertThat(tarjeta.getEstado()).isEqualTo(EstadoRecurso.PRESTADO);
+        verify(tarjetaRepository, never()).save(any(Tarjeta.class));
+    }
+
+    @Test
+    @DisplayName("alta de tarjeta Repsol con espacios y prefijo 0007: se guarda como la crea la factura")
+    void create_repsol_guardaElNumeroNormalizado() {
+        Proveedor repsol = Proveedor.builder().codigo("REPSOL").nombre("Repsol").build();
+        repsol.setId(3L);
+        when(proveedorRepository.findById(3L)).thenReturn(Optional.of(repsol));
+        when(tarjetaRepository.save(any(Tarjeta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TarjetaDTO dto = service.create(new com.tecozam.bills.tarjeta.dto.CreateTarjetaRequest("0007 7078 1234 5678", null, 3L));
+
+        assertThat(dto.numeroTarjeta()).isEqualTo("707812345678");
+    }
+
+    @Test
+    @DisplayName("alta de tarjeta Repsol que, normalizada, ya existe: 409")
+    void create_repsol_duplicadaTrasNormalizar_409() {
+        Proveedor repsol = Proveedor.builder().codigo("REPSOL").nombre("Repsol").build();
+        repsol.setId(3L);
+        when(proveedorRepository.findById(3L)).thenReturn(Optional.of(repsol));
+        when(tarjetaRepository.existsByNumeroTarjeta("707812345678")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(
+                new com.tecozam.bills.tarjeta.dto.CreateTarjetaRequest("0007 7078 1234 5678", null, 3L)))
+                .isInstanceOf(DuplicateResourceException.class);
+        verify(tarjetaRepository, never()).save(any(Tarjeta.class));
+    }
+
+    @Test
+    @DisplayName("editar una tarjeta Repsol tecleando el mismo número con espacios: no es duplicada y se guarda normalizado")
+    void update_repsol_mismoNumeroConEspacios_seGuardaNormalizado() {
+        Proveedor repsol = Proveedor.builder().codigo("REPSOL").nombre("Repsol").build();
+        repsol.setId(3L);
+        tarjeta.setNumeroTarjeta("707812345678");
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+        when(proveedorRepository.findById(3L)).thenReturn(Optional.of(repsol));
+        when(tarjetaRepository.save(any(Tarjeta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TarjetaDTO dto = service.update(10114L, new UpdateTarjetaRequest("7078 1234 5678", "Alias", 3L));
+
+        assertThat(dto.numeroTarjeta()).isEqualTo("707812345678");
     }
 }

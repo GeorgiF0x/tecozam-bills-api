@@ -16,11 +16,14 @@ public record CrearUsuarioOficinaRequest(
         )
         String password,
 
+        @Size(max = 150)
         String email,
 
         @NotBlank(message = "El nombre completo es obligatorio")
+        @Size(max = 100)
         String nombre,
 
+        @Size(max = 20)
         String dni,
 
         @NotBlank(message = "El rol es obligatorio")

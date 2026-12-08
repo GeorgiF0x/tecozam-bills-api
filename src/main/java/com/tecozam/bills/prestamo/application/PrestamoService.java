@@ -13,6 +13,7 @@ import com.tecozam.bills.prestamo.dto.DevolucionRequest;
 import com.tecozam.bills.prestamo.dto.PrestamoDTO;
 import com.tecozam.bills.prestamo.dto.RecursoDisponibleDTO;
 import com.tecozam.bills.prestamo.infrastructure.persistence.PrestamoRepository;
+import com.tecozam.bills.shared.domain.Textos;
 import com.tecozam.bills.shared.domain.enums.EstadoRecurso;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
@@ -226,7 +227,7 @@ public class PrestamoService {
 
         if (observaciones != null && !observaciones.isBlank()) {
             String obsActual = prestamo.getObservaciones();
-            prestamo.setObservaciones(obsActual != null ? obsActual + " | " + observaciones : observaciones);
+            prestamo.setObservaciones(Textos.recortar(obsActual != null ? obsActual + " | " + observaciones : observaciones, 500));
         }
 
         liberarRecurso(prestamo);
@@ -320,7 +321,7 @@ public class PrestamoService {
 
         if (req != null && req.observaciones() != null && !req.observaciones().isBlank()) {
             String obsActual = prestamo.getObservaciones();
-            prestamo.setObservaciones(obsActual != null ? obsActual + " | " + req.observaciones() : req.observaciones());
+            prestamo.setObservaciones(Textos.recortar(obsActual != null ? obsActual + " | " + req.observaciones() : req.observaciones(), 500));
         }
 
         liberarRecurso(prestamo);
@@ -343,22 +344,24 @@ public class PrestamoService {
         log.info("Préstamo cancelado: id={}", id);
     }
 
+    // Solo vuelve a DISPONIBLE lo que estaba PRESTADO: si mientras tanto se dio
+    // de BAJA o se BLOQUEO, devolverlo no debe reactivarlo para otro prestamo.
     private void liberarRecurso(Prestamo prestamo) {
         switch (prestamo.getTipoRecurso().toUpperCase()) {
             case "TARJETA" -> {
-                if (prestamo.getTarjeta() != null) {
+                if (prestamo.getTarjeta() != null && prestamo.getTarjeta().getEstado() == EstadoRecurso.PRESTADO) {
                     prestamo.getTarjeta().setEstado(EstadoRecurso.DISPONIBLE);
                     tarjetaRepository.save(prestamo.getTarjeta());
                 }
             }
             case "VIAT" -> {
-                if (prestamo.getViat() != null) {
+                if (prestamo.getViat() != null && prestamo.getViat().getEstado() == EstadoRecurso.PRESTADO) {
                     prestamo.getViat().setEstado(EstadoRecurso.DISPONIBLE);
                     viatRepository.save(prestamo.getViat());
                 }
             }
             case "VEHICULO" -> {
-                if (prestamo.getVehiculo() != null) {
+                if (prestamo.getVehiculo() != null && prestamo.getVehiculo().getEstado() == EstadoRecurso.PRESTADO) {
                     prestamo.getVehiculo().setEstado(EstadoRecurso.DISPONIBLE);
                     vehiculoRepository.save(prestamo.getVehiculo());
                 }

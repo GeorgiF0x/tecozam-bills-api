@@ -122,4 +122,23 @@ class UsuarioXlsxRowParserTest {
         Optional<FilaUsuarioImportada> fila = parser.parse(sheet.getRow(1), headers);
         assertThat(fila).isEmpty();
     }
+
+    @Test
+    @DisplayName("Textos mas largos que su columna: la fila va a errores en vez de dar 500 en todo el import")
+    void textosMasLargosQueLaColumnaSonInvalidos() {
+        assertThat(parser.validar("CAMPO", "u".repeat(81), "Clave123x", "Juan", "", "", "", "", "")
+                .orElseThrow().errorValidacion()).contains("username");
+        assertThat(parser.validar("CAMPO", "jgarcia", "Clave123x", "N".repeat(101), "", "", "", "", "")
+                .orElseThrow().errorValidacion()).contains("nombre");
+        assertThat(parser.validar("CAMPO", "jgarcia", "Clave123x", "Juan", "A".repeat(101), "", "", "", "")
+                .orElseThrow().errorValidacion()).contains("apellidos");
+        assertThat(parser.validar("OFICINA", "jgarcia", "Clave123x", "Juan", "", "e".repeat(140) + "@ejemplo.es", "", "", "GESTOR")
+                .orElseThrow().errorValidacion()).contains("email");
+        assertThat(parser.validar("CAMPO", "jgarcia", "Clave123x", "Juan", "", "", "1".repeat(21), "", "")
+                .orElseThrow().errorValidacion()).contains("DNI");
+        assertThat(parser.validar("CAMPO", "jgarcia", "Clave123x", "Juan", "", "", "", "6".repeat(21), "")
+                .orElseThrow().errorValidacion()).contains("telefono");
+        assertThat(parser.validar("CAMPO", "u".repeat(80), "Clave123x", "N".repeat(100), "A".repeat(100), "",
+                "1".repeat(20), "6".repeat(20), "").orElseThrow().esValida()).isTrue();
+    }
 }

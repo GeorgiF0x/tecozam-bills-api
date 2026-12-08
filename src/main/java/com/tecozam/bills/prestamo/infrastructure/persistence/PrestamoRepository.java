@@ -20,6 +20,8 @@ public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
 
     boolean existsByTarjetaId(Long tarjetaId);
 
+    boolean existsByTarjetaIdAndEstadoIn(Long tarjetaId, List<String> estados);
+
     boolean existsByVehiculoId(Long vehiculoId);
 
     List<Prestamo> findByVehiculoIdAndEstadoIn(Long vehiculoId, List<String> estados);

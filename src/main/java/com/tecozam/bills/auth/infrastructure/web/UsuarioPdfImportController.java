@@ -92,10 +92,20 @@ public class UsuarioPdfImportController {
             description = "Extrae filas candidatas con IA (SIN pedir nunca la contraseña) y las valida con las "
                     + "mismas reglas del import Excel, SIN persistir nada todavia. El campo password siempre "
                     + "llega vacio; el gestor debe rellenarlo a mano antes de confirmar.")
-    public ResponseEntity<ImportPdfPreviewDTO> preview(@RequestPart("file") MultipartFile file) throws Exception {
+    public ResponseEntity<ImportPdfPreviewDTO> preview(@RequestPart("file") MultipartFile file) {
         byte[] bytes = leerArchivo(file);
         validarEsPdf(bytes);
-        List<JsonNode> filasCrudas = extractorService.extraerFilas(bytes, SYSTEM_PROMPT, buildFilaSchema());
+        List<JsonNode> filasCrudas;
+        try {
+            filasCrudas = extractorService.extraerFilas(bytes, SYSTEM_PROMPT, buildFilaSchema());
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("[UsuarioPdfImportController] Error extrayendo filas del PDF: {}", e.getMessage(), e);
+            throw new BusinessException(
+                    "No se pudo procesar el PDF de usuarios. Verifica que el archivo sea correcto y "
+                            + "vuelve a intentarlo. Detalle técnico: " + e.getMessage());
+        }
         return ResponseEntity.ok(new ImportPdfPreviewDTO(COLUMNAS, mapearYValidar(filasCrudas)));
     }
 

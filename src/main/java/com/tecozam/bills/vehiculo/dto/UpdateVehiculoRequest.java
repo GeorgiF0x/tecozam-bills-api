@@ -1,7 +1,9 @@
 package com.tecozam.bills.vehiculo.dto;
 
+import jakarta.validation.constraints.Size;
+
 public record UpdateVehiculoRequest(
-        String descripcion,
+        @Size(max = 300) String descripcion,
         String estado,
         Boolean activo
 ) {}
