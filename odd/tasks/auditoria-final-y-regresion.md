@@ -51,4 +51,16 @@ Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con sup
     - refresh único por usuario;
     - secretos por defecto;
     - `ValidacionTab` de Gastos.
+- **L4 (2026-12-08):** verificación independiente.
+  - Unidad A: 623/623 sobre main con B integrada (3c8ec99). Dos bloqueantes en `TrabajadorResolver`: el DNI con otro formato duplica al trabajador, y el informe de importación no coincide con el resolver.
+  - Unidad B: sin bloqueantes. Quedan tres advertencias: empate en hora, concepto null en la IA y `asignadoA`.
+  - App: sin bloqueantes. Aviso: la sesión caducada no borraba el perfil ni los recientes. Arreglado en pwa 7590b70, con su test en web d680740.
+  - Web: un bloqueante, las observaciones salían en una sola línea. Arreglado en web cba9a10; regresión 18/18.
+  - Tanda de corrección del backend (C1-C9): los dos bloqueantes de A, las tres advertencias de B, y además `precios:[null]`, la foto para CONSULTA, `isAdmin` heredado y rechazarse a uno mismo.
+- **L5 (2026-12-08):** RDD.
+  - Backend completo (9a312c3..3c8ec99, 2930 líneas): `lens_context_budget_exceeded`. Hay que partirlo en candidatos más pequeños.
+  - Web (72569dd..cba9a10) y App (99bb7bb..7590b70): consentidas, 4 enfoques cada una, aprobadas y confirmadas (lineages review-a97f6670c572e41f y review-94d464d93544f399).
+  - Avisos no bloqueantes:
+    - web: comentario obsoleto en tickets, claves de `invalidar-cotejo`;
+    - App: caché de sesión sin conexión, `api-client:136-148`, `utils:35-52`, atrás en `escanear` y página del PIN.
 
