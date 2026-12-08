@@ -213,12 +213,54 @@ class LlmFacturaParserTest {
         assertThat(op.getDtoTotal()).isNull();
     }
 
-    @Test
-    @DisplayName("Repsol y el resto: el descuento se ignora, el cotejo no cambia")
-    void construirResultado_repsol_ignoraElDescuento() throws Exception {
-        Operacion op = primeraOperacionCon(parser, "-3.527");
+    // B10 (auditoria final): antes Repsol se guardaba siempre sin descuento en modo IA y el
+    // arreglo de la v1.0.23 (ticket #554: 78,18 frente a 72,57) no se aplicaba.
 
-        assertThat(op.getDtoTotal()).isNull();
-        assertThat(op.importeAntesDeDescuento()).isNull();
+    @Test
+    @DisplayName("B10: Repsol guarda el descuento de cada operacion en positivo, como su lector propio, y el cotejo tiene el importe del ticket")
+    void construirResultado_repsol_guardaElDescuento() throws Exception {
+        Operacion op = primeraOperacionCon(parser, "5.61");
+
+        assertThat(op.getDtoTotal()).isEqualByComparingTo(new BigDecimal("5.61"));
+        assertThat(op.importeAntesDeDescuento()).isEqualByComparingTo(new BigDecimal("61.56"));
+    }
+
+    @Test
+    @DisplayName("B10: si la IA devuelve el descuento de Repsol (o Solred) en negativo, se guarda en positivo")
+    void construirResultado_repsol_descuentoNegativoSeNormaliza() throws Exception {
+        Operacion op = primeraOperacionCon(new LlmFacturaParser("SOLRED", "fake-key", "gpt-4.1-mini"), "-5.61");
+
+        assertThat(op.getDtoTotal()).isEqualByComparingTo(new BigDecimal("5.61"));
+    }
+
+    @Test
+    @DisplayName("B11: una TIENDA o un PEAJE leidos por la IA con el importe en la columna de cantidad no entran como litros; el gasoil si")
+    void construirResultado_sinLitrosReales_noGuardaCantidad() throws Exception {
+        String json = """
+                {
+                  "numFactura": "A260737025", "fecha": "2026-07-31",
+                  "periodoDesde": null, "periodoHasta": null, "vencimiento": null,
+                  "numCuenta": null, "nifCliente": null, "iban": null,
+                  "baseImponible": 0, "totalIva": 0, "totalFactura": 0,
+                  "conceptos": [],
+                  "tarjetas": [{ "numTarjeta": "7078833651673556", "alias": null, "conductor": null,
+                    "operaciones": [
+                      { "referencia": null, "fechaHora": "2026-07-12T12:06:00", "conceptoOriginal": "TIENDA",
+                        "conceptoUnificado": "OTROS", "establecimiento": "E.S. ESPINOSA", "cantidad": 12.02,
+                        "precioUnitario": null, "importeTotal": 12.02, "dtoTotal": null },
+                      { "referencia": null, "fechaHora": "2026-07-12T13:00:00", "conceptoOriginal": "AUTOPISTA AP-7",
+                        "conceptoUnificado": "PEAJE", "establecimiento": null, "cantidad": 4.35,
+                        "precioUnitario": null, "importeTotal": 4.35, "dtoTotal": null },
+                      { "referencia": null, "fechaHora": "2026-07-12T12:08:00", "conceptoOriginal": "DIESEL E+",
+                        "conceptoUnificado": "DIESEL", "establecimiento": "E.S. ESPINOSA", "cantidad": 32.94,
+                        "precioUnitario": 1.609, "importeTotal": 53.00, "dtoTotal": null } ] }]
+                }
+                """;
+
+        var ops = parser.construirResultado(mapper.readTree(json)).getTarjetaResumenes().get(0).getOperaciones();
+
+        assertThat(ops.get(0).getCantidad()).isNull();
+        assertThat(ops.get(1).getCantidad()).isNull();
+        assertThat(ops.get(2).getCantidad()).isEqualByComparingTo(new BigDecimal("32.94"));
     }
 }

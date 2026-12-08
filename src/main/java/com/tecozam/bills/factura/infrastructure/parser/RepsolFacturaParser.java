@@ -142,7 +142,7 @@ public class RepsolFacturaParser implements FacturaParser {
         }
 
         // Necesitamos el año del período para las operaciones
-        int periodoAno = extractPeriodoAno(lines);
+        LocalDate finPeriodo = extractFinPeriodo(lines);
 
         // ── Nivel 2: Conceptos resumen ────────────────────────────────────────
         try {
@@ -160,7 +160,7 @@ public class RepsolFacturaParser implements FacturaParser {
 
         // ── Nivel 4: Operaciones detalladas ───────────────────────────────────
         try {
-            parseOperaciones(lines, tarjetaResumenes, periodoAno);
+            parseOperaciones(lines, tarjetaResumenes, finPeriodo);
         } catch (Exception e) {
             log.warn("[Repsol] Error parseando operaciones: {}", e.getMessage());
         }
@@ -320,16 +320,16 @@ public class RepsolFacturaParser implements FacturaParser {
         return "LIQ-" + fechaCompacta + "-" + totalRaw;
     }
 
-    private int extractPeriodoAno(List<String> lines) {
+    private LocalDate extractFinPeriodo(List<String> lines) {
         for (String line : lines) {
             Matcher m = P_PERIODO.matcher(line);
             if (m.find()) {
                 try {
-                    return LocalDate.parse(m.group(2), FMT_DATE).getYear();
+                    return LocalDate.parse(m.group(2), FMT_DATE);
                 } catch (Exception ignored) { /* continúa */ }
             }
         }
-        return LocalDate.now().getYear();
+        return LocalDate.of(LocalDate.now().getYear(), 12, 31);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -471,7 +471,12 @@ public class RepsolFacturaParser implements FacturaParser {
     // OPERACIONES
     // ─────────────────────────────────────────────────────────────────────────
 
+    /** Todas las operaciones dentro del año indicado. */
     void parseOperaciones(List<String> lines, List<TarjetaResumen> tarjetaResumenes, int periodoAno) {
+        parseOperaciones(lines, tarjetaResumenes, LocalDate.of(periodoAno, 12, 31));
+    }
+
+    void parseOperaciones(List<String> lines, List<TarjetaResumen> tarjetaResumenes, LocalDate finPeriodo) {
         TarjetaResumen currentTarjeta = null;
         String currentMatricula = null;
         String currentConductor = null;
@@ -516,7 +521,7 @@ public class RepsolFacturaParser implements FacturaParser {
             Matcher opM = P_OP_LINE.matcher(line);
             if (opM.matches()) {
                 try {
-                    Operacion op = parseLineaOperacion(opM, periodoAno, currentTarjeta);
+                    Operacion op = parseLineaOperacion(opM, finPeriodo, currentTarjeta);
                     op.setTarjetaResumen(currentTarjeta);
                     currentTarjeta.getOperaciones().add(op);
                 } catch (Exception e) {
@@ -533,13 +538,13 @@ public class RepsolFacturaParser implements FacturaParser {
      * {referencia} {dd/MM} {HH:mm} {concepto...} {establecimiento...} [kms] {cantidad} {precioNeto}
      * {precioIvaInc} {precioUnitario} {precioAplicado} {importe} {dto%} {dtoCent} {bonif} {importeTotal} [obs]
      */
-    private Operacion parseLineaOperacion(Matcher m, int periodoAno, TarjetaResumen tarjetaResumen) {
+    private Operacion parseLineaOperacion(Matcher m, LocalDate finPeriodo, TarjetaResumen tarjetaResumen) {
         String referencia = m.group(1);
         String ddMM       = m.group(2);
         String horaStr    = m.group(3);
         String rest       = m.group(4).strip();
 
-        LocalDate fecha = parseDateDdMM(ddMM, periodoAno);
+        LocalDate fecha = parseDateDdMM(ddMM, finPeriodo);
         LocalDateTime fechaHora = fecha.atTime(
                 Integer.parseInt(horaStr.substring(0, 2)),
                 Integer.parseInt(horaStr.substring(3, 5)));
@@ -832,13 +837,16 @@ public class RepsolFacturaParser implements FacturaParser {
         }
     }
 
-    private LocalDate parseDateDdMM(String ddMM, int year) {
+    /**
+     * dd/MM sin año: el del fin de periodo, salvo que caiga claramente despues
+     * (periodo «16/12/2026 AL 15/01/2027»: el 28/12 es de 2026, no de 2027).
+     */
+    private LocalDate parseDateDdMM(String ddMM, LocalDate finPeriodo) {
         String[] parts = ddMM.split("/");
         int day   = Integer.parseInt(parts[0]);
         int month = Integer.parseInt(parts[1]);
-        // Si el mes es enero y el año del período es diciembre, puede ser año siguiente
-        LocalDate candidate = LocalDate.of(year, month, day);
-        return candidate;
+        LocalDate candidate = LocalDate.of(finPeriodo.getYear(), month, day);
+        return candidate.isAfter(finPeriodo.plusMonths(1)) ? candidate.minusYears(1) : candidate;
     }
 
     private Optional<Matcher> tryMatch(Pattern pattern, String line) {
