@@ -19,9 +19,9 @@ Rama: main en los tres repos, con commits por unidad. El push de los frontends l
 
 - [x] T1 (S1): 4 revisiones en paralelo, solo lectura: cotejo/facturas, resto del backend, web y PWA. Ruta: delegada (Mapping trigger: unos 480 ficheros, fuera del presupuesto inline).
 - [ ] T2a (S1): unidad A, backend: seguridad, usuarios, maestros y préstamos. Rama main. Ruta: delegada.
-- [ ] T2b (S1): unidad B, backend: cotejo, tickets y facturas, más el endpoint `desvincular` para la web. Worktree `../tecozam-bills-api-worktrees/cotejo`, rama `fix/auditoria-cotejo`. Ruta: delegada.
-- [ ] T2c (S1): unidad C, App: sesión, fotos, formularios y DTO. Ruta: delegada.
-- [ ] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada.
+- [ ] T2b (S1): unidad B, backend: cotejo, tickets y facturas, más el endpoint `desvincular` para la web. Worktree `../tecozam-bills-api-worktrees/cotejo`, rama `fix/auditoria-cotejo`. Ruta: delegada. Commits 62480be, e9b6638 y 173be10: suite 580/580 en BD Flyway. Pendiente: verificador independiente y RDD (alto riesgo, item 2).
+- [ ] T2c (S1): unidad C, App: sesión, fotos, formularios y DTO. Ruta: delegada. Commits 6614413 y 86d68d6: tsc y build OK, e2e 11/11 con la API simulada. Pendiente: verificador y RDD (item 2).
+- [ ] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada. Commits d3acce0, ee3ead1 y 7e63eb6: tsc y build OK, e2e 17/17 con la API simulada. Retira el botón OCR y el centro de coste del ticket manual. Pendiente: verificador y RDD (item 2).
 - [x] T3 (S2): comando para pasar la suite contra una BD Flyway creada desde cero. Ruta: inline. Commits 1bd9c24 y 45b0337 (`MSSQL_BD`).
 - [ ] T4 (S2): batería E2E de flujos críticos (1bea2ef, 11/11 contra la demo). Pendiente: añadir la regresión de los arreglos de T2. Ruta: inline.
 - [ ] T5 (S3): versión, guía y entrega. Ruta: inline.
