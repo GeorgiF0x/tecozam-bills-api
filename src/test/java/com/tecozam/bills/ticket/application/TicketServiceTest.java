@@ -488,6 +488,35 @@ class TicketServiceTest {
     }
 
     @Test
+    @DisplayName("Repsol: el ticket con el importe de surtidor cuadra con la operacion aunque la factura descuente 0,14 €/L (caso real ticket #554: 78,18 frente a 72,57, descuento 5,61 en positivo)")
+    void cotejarPendientes_repsolCuadraConElImporteAntesDelDescuento() {
+        Ticket ticket = Ticket.builder()
+                .estadoCotejo("PENDIENTE")
+                .fechaHora(LocalDateTime.of(2026, 11, 9, 15, 40))
+                .importeTotal(new BigDecimal("78.18"))
+                .litros(new BigDecimal("40.09"))
+                .numTarjeta4ultimos("3812")
+                .build();
+        Operacion operacion = Operacion.builder()
+                .fechaHora(LocalDateTime.of(2026, 11, 9, 15, 40))
+                .importe(new BigDecimal("78.18"))
+                .dtoTotal(new BigDecimal("5.61"))
+                .importeTotal(new BigDecimal("72.57"))
+                .cantidad(new BigDecimal("40.09"))
+                .establecimiento("CABECICOS BLANCOS CR 23.400")
+                .build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("3812"))).thenReturn(List.of(operacion));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getTipoIncidencia()).isNull();
+    }
+
+    @Test
     @DisplayName("cotejarPendientes pasa a COTEJADO una incidencia automatica 'precio no concuerda' que ya cuadra con el importe antes del descuento, y limpia el tipo y la observacion")
     void cotejarPendientes_reevaluaPrecioNoConcuerdaAutomatica() {
         Operacion operacion = operacionMoeve4814();

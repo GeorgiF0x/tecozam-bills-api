@@ -147,6 +147,25 @@ class TicketServiceCotejoExclusividadIT {
     }
 
     @Test
+    @DisplayName("un ticket sin tarjeta se coteja por importe con una operacion Repsol que guarda el descuento en positivo (caso real ticket #554: 78,18 frente a 72,57)")
+    void ticketSinTarjetaCotejaConRepsolDescuentoPositivo() {
+        LocalDateTime fecha = LocalDateTime.of(2031, 8, 9, 15, 40);
+        Operacion operacion = operacionMoeve(fecha, "70788336516");
+        operacion.setDtoTotal(new BigDecimal("5.61"));
+        operacion.setImporteTotal(new BigDecimal("72.57"));
+        operacion.setCantidad(new BigDecimal("40.09"));
+        operacion = operacionRepository.saveAndFlush(operacion);
+        Ticket ticket = ticketMoeve("PENDIENTE", fecha);
+        ticket.setImporteTotal(new BigDecimal("78.18"));
+        ticket = ticketRepository.save(ticket);
+
+        ticketService.cotejarPendientes();
+
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(operacion);
+    }
+
+    @Test
     @DisplayName("una incidencia automatica 'precio no concuerda' que ya cuadra con el importe antes del descuento pasa a COTEJADO al re-cotejar")
     void incidenciaDePrecioAutomaticaSeReevalua() {
         LocalDateTime fecha = LocalDateTime.of(2031, 6, 4, 19, 19, 43);

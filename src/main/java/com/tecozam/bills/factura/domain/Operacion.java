@@ -92,16 +92,16 @@ public class Operacion {
     private BigDecimal bonificacion;
 
     /**
-     * Importe antes del descuento de flota de Moeve: el que marca el surtidor y
-     * sale en el ticket. Moeve guarda el final y el descuento en negativo
-     * (importeTotal = bruto + dtoTotal), asi que sirve tambien para facturas ya
-     * importadas. Solo con importe final positivo: en una linea de promocion el
-     * descuento es todo el importe y daria 0. null en cualquier otro caso
-     * (Repsol trae dtoTotal positivo y no cambia).
+     * Importe antes del descuento de flota: el que marca el surtidor y sale en
+     * el ticket. La factura guarda el final y el descuento, con signo distinto
+     * segun el proveedor (Moeve en negativo, Repsol en positivo: 0,14 €/L), asi
+     * que es final + |descuento|; sirve tambien para facturas ya importadas.
+     * Solo con importe final positivo: en una linea de promocion de Moeve el
+     * descuento es todo el importe y daria 0. null si no hay descuento.
      */
     public BigDecimal importeAntesDeDescuento() {
-        if (importeTotal != null && importeTotal.signum() > 0 && dtoTotal != null && dtoTotal.signum() < 0) {
-            return importeTotal.subtract(dtoTotal);
+        if (importeTotal != null && importeTotal.signum() > 0 && dtoTotal != null && dtoTotal.signum() != 0) {
+            return importeTotal.add(dtoTotal.abs());
         }
         return null;
     }
