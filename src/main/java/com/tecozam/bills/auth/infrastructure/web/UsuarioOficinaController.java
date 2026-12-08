@@ -92,8 +92,8 @@ public class UsuarioOficinaController {
 
     @PatchMapping("/{id}/rechazar")
     @Operation(summary = "Rechazar usuario de oficina")
-    public ResponseEntity<UsuarioOficinaDTO> rechazar(@PathVariable Long id) {
-        return ResponseEntity.ok(usuarioOficinaService.rechazar(id));
+    public ResponseEntity<UsuarioOficinaDTO> rechazar(@PathVariable Long id, Authentication authentication) {
+        return ResponseEntity.ok(usuarioOficinaService.rechazar(id, authentication.getName()));
     }
 
     @PatchMapping("/{id}/desactivar")

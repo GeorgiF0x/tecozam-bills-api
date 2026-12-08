@@ -1,11 +1,15 @@
 package com.tecozam.bills.trabajador.application;
 
+import com.tecozam.bills.trabajador.domain.OrigenTrabajador;
+import com.tecozam.bills.trabajador.domain.Trabajador;
 import com.tecozam.bills.trabajador.dto.ImportTrabajadoresReportDTO;
+import com.tecozam.bills.trabajador.infrastructure.import_.FilaTrabajadorImportada;
 import com.tecozam.bills.trabajador.infrastructure.persistence.TrabajadorRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +28,7 @@ class TrabajadorImportServiceIT {
     private static final String EMAIL_1 = "sectest.import.trab1@tecozam-test.local";
     private static final String NOMBRE_2 = "SecTestImportTrab";
     private static final String APELLIDOS_2 = "Apellido2";
+    private static final String APELLIDOS_HOMONIMO = "Homonima Import IT";
 
     @Autowired
     private TrabajadorImportService importService;
@@ -36,6 +41,8 @@ class TrabajadorImportServiceIT {
         trabajadorRepository.findByEmail(EMAIL_1).ifPresent(trabajadorRepository::delete);
         trabajadorRepository.findFirstByNombreIgnoreCaseAndApellidosIgnoreCase(NOMBRE_2, APELLIDOS_2)
                 .ifPresent(trabajadorRepository::delete);
+        trabajadorRepository.deleteAll(trabajadorRepository
+                .findByNombreIgnoreCaseAndApellidosIgnoreCaseAndEliminadoEnIsNull("Ana", APELLIDOS_HOMONIMO));
     }
 
     private MultipartFile excel(String[][] filas) throws Exception {
@@ -85,5 +92,13 @@ class TrabajadorImportServiceIT {
 
         assertThat(report.creados()).isZero();
         assertThat(report.existentes()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("homonimo con DNI distinto: el informe lo cuenta como creado")
+    void homonimoConDniDistinto_cuentaComoCreado() {
+        trabajadorRepository.save(Trabajador.builder().nombre("Ana").apellidos(APELLIDOS_HOMONIMO).dniNie("11111111H").build());
+        assertThat(importService.procesarFilaValidada(new FilaTrabajadorImportada(
+                "Ana", APELLIDOS_HOMONIMO, null, "22222222J", OrigenTrabajador.IMPORTACION, null))).isFalse();
     }
 }

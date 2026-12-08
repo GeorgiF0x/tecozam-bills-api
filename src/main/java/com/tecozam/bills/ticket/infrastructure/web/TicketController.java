@@ -86,10 +86,12 @@ public class TicketController {
     @GetMapping("/lineas/{id:\\d+}/foto")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Foto de una línea de ticket",
-            description = "Devuelve el binario de la foto. Requiere ser el dueño del ticket o ADMIN/GESTOR.")
+            description = "Devuelve el binario de la foto. Requiere ser el dueño del ticket o ADMIN/GESTOR/CONSULTA.")
     public ResponseEntity<byte[]> fotoLinea(@PathVariable Long id, Authentication authentication) {
+        // CONSULTA lista los tickets (GET /api/tickets): sin esto la web le mostraba la foto rota
         boolean esAdmin = authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_GESTOR"));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_GESTOR")
+                        || a.getAuthority().equals("ROLE_CONSULTA"));
         TicketService.FotoLinea foto = ticketService.obtenerFotoLinea(id, authentication.getName(), esAdmin);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(foto.contentType()))

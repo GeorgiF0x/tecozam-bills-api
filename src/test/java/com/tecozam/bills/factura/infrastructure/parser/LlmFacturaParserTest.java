@@ -263,4 +263,29 @@ class LlmFacturaParserTest {
         assertThat(ops.get(1).getCantidad()).isNull();
         assertThat(ops.get(2).getCantidad()).isEqualByComparingTo(new BigDecimal("32.94"));
     }
+
+    @Test
+    @DisplayName("una operacion sin conceptoUnificado no tumba la lectura: se lee y su cantidad queda sin litros")
+    void construirResultado_sinConceptoUnificado_noFallaYNoGuardaCantidad() throws Exception {
+        String json = """
+                {
+                  "numFactura": "A260737026", "fecha": "2026-07-31",
+                  "periodoDesde": null, "periodoHasta": null, "vencimiento": null,
+                  "numCuenta": null, "nifCliente": null, "iban": null,
+                  "baseImponible": 0, "totalIva": 0, "totalFactura": 0,
+                  "conceptos": [],
+                  "tarjetas": [{ "numTarjeta": "7078833651673556", "alias": null, "conductor": null,
+                    "operaciones": [
+                      { "referencia": null, "fechaHora": "2026-07-12T12:06:00", "conceptoOriginal": "LAVADO",
+                        "conceptoUnificado": null, "establecimiento": "E.S. ESPINOSA", "cantidad": 9.50,
+                        "precioUnitario": null, "importeTotal": 9.50, "dtoTotal": null } ] }]
+                }
+                """;
+
+        var ops = parser.construirResultado(mapper.readTree(json)).getTarjetaResumenes().get(0).getOperaciones();
+
+        assertThat(ops).hasSize(1);
+        assertThat(ops.get(0).getCantidad()).isNull();
+        assertThat(ops.get(0).getImporteTotal()).isEqualByComparingTo(new BigDecimal("9.50"));
+    }
 }

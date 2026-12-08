@@ -368,14 +368,16 @@ public class LlmFacturaParser implements FacturaParser {
 
             for (JsonNode o : t.path("operaciones")) {
                 BigDecimal dto = decimal(o, "dtoTotal");
+                String concepto = text(o, "conceptoUnificado");
                 Operacion op = Operacion.builder()
                         .referencia(text(o, "referencia"))
                         .fechaHora(dateTime(o, "fechaHora"))
                         .conceptoOriginal(text(o, "conceptoOriginal"))
-                        .conceptoUnificado(text(o, "conceptoUnificado"))
+                        .conceptoUnificado(concepto)
                         .establecimiento(text(o, "establecimiento"))
-                        // Una TIENDA o un PEAJE con el importe en la columna de cantidad daban LITROS_NO_COINCIDEN
-                        .cantidad(CONCEPTOS_CON_LITROS.contains(text(o, "conceptoUnificado")) ? decimal(o, "cantidad") : null)
+                        // Una TIENDA o un PEAJE con el importe en la columna de cantidad daban LITROS_NO_COINCIDEN.
+                        // Set.of().contains(null) lanza NPE: sin concepto, sin litros
+                        .cantidad(concepto != null && CONCEPTOS_CON_LITROS.contains(concepto) ? decimal(o, "cantidad") : null)
                         .precioUnitario(decimal(o, "precioUnitario"))
                         .importeTotal(decimal(o, "importeTotal"))
                         // Con el mismo signo que el lector propio de cada uno: Moeve en negativo, Repsol en positivo

@@ -12,7 +12,7 @@ public record CreateTarifaRequest(
     @NotNull LocalDate vigenteDesde,
     LocalDate vigenteHasta,
     String observaciones,
-    @Valid @NotNull List<PrecioInput> precios
+    @Valid @NotNull List<@NotNull PrecioInput> precios
 ) {
     public record PrecioInput(
         @NotBlank String producto,

@@ -2,6 +2,8 @@ package com.tecozam.bills.tarjeta.application;
 
 import com.tecozam.bills.auditoria.application.AuditoriaPinService;
 import com.tecozam.bills.auditoria.infrastructure.persistence.PinAccesoEventoRepository;
+import com.tecozam.bills.auth.domain.Usuario;
+import com.tecozam.bills.auth.domain.UsuarioCampo;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioRepository;
 import com.tecozam.bills.factura.infrastructure.persistence.TarjetaResumenRepository;
@@ -9,6 +11,7 @@ import com.tecozam.bills.prestamo.infrastructure.persistence.PrestamoRepository;
 import com.tecozam.bills.proveedor.domain.Proveedor;
 import com.tecozam.bills.proveedor.infrastructure.persistence.ProveedorRepository;
 import com.tecozam.bills.shared.domain.enums.EstadoRecurso;
+import com.tecozam.bills.shared.domain.enums.Rol;
 import com.tecozam.bills.tarjeta.domain.Tarjeta;
 import com.tecozam.bills.tarjeta.domain.TarjetaAsignacion;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
@@ -24,6 +27,7 @@ import com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository;
 import com.tecozam.bills.trabajador.domain.Trabajador;
 import com.tecozam.bills.trabajador.infrastructure.persistence.TrabajadorRepository;
 import com.tecozam.bills.vehiculo.infrastructure.persistence.VehiculoRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +35,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -41,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -357,5 +365,48 @@ class TarjetaServiceTest {
         TarjetaDTO dto = service.update(10114L, new UpdateTarjetaRequest("7078 1234 5678", "Alias", 3L));
 
         assertThat(dto.numeroTarjeta()).isEqualTo("707812345678");
+    }
+
+    // ── guardarPin: ADMIN por el rol del token, no por la tabla heredada `usuarios` ──
+
+    @AfterEach
+    void limpiarContextoDeSeguridad() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void autenticado(String username, String rol) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                username, null, List.of(new SimpleGrantedAuthority(rol))));
+    }
+
+    @Test
+    @DisplayName("un operario (CAMPO) con el mismo username que un ADMIN heredado no guarda el PIN de una tarjeta que no tiene asignada")
+    void guardarPin_campoConUsernameDeAdminHeredado_exigeAsignacion() {
+        autenticado("admin", "ROLE_CAMPO");
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+        when(usuarioCampoRepository.findByUsername("admin"))
+                .thenReturn(Optional.of(UsuarioCampo.builder().username("admin").trabajador(trabajador).build()));
+        // La trampa: en la tabla heredada hay un ADMIN con el mismo username
+        lenient().when(usuarioRepository.findByUsername("admin"))
+                .thenReturn(Optional.of(Usuario.builder().username("admin").rol(Rol.ADMIN).build()));
+        when(tarjetaAsignacionRepository.findActivaByTarjetaIdAndTrabajadorId(eq(10114L), eq(2L), any()))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.guardarPin(10114L, "1234", "admin"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("No tienes asignación activa");
+        verify(tarjetaRepository, never()).save(any(Tarjeta.class));
+    }
+
+    @Test
+    @DisplayName("un ADMIN (rol del token) guarda el PIN de cualquier tarjeta, sin asignacion")
+    void guardarPin_admin_noExigeAsignacion() {
+        autenticado("jefa_oficina", "ROLE_ADMIN");
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+
+        service.guardarPin(10114L, "1234", "jefa_oficina");
+
+        verify(tarjetaRepository).save(tarjeta);
+        verify(tarjetaAsignacionRepository, never()).findActivaByTarjetaIdAndTrabajadorId(anyLong(), anyLong(), any());
     }
 }

@@ -7,6 +7,7 @@ import com.tecozam.bills.auth.infrastructure.persistence.UsuarioOficinaRepositor
 import com.tecozam.bills.shared.domain.enums.EstadoRegistro;
 import com.tecozam.bills.shared.domain.enums.Rol;
 import com.tecozam.bills.ticket.domain.Ticket;
+import com.tecozam.bills.ticket.domain.TicketLinea;
 import com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -156,6 +159,31 @@ class TicketCotejoControlAccesoIT {
                 .containsEntry("observaciones", "vehículo prestado")
                 .doesNotContainKeys("operacionCotejadaId", "tipoIncidencia", "resueltoEn");
         assertThat(ticketRepository.findById(ticketId).orElseThrow().getEstadoCotejo()).isEqualTo("PENDIENTE");
+    }
+
+    // ── Foto de la linea: CONSULTA ya lista los tickets, asi que tambien ve sus fotos ──
+
+    @Test
+    @DisplayName("la foto de una linea: CONSULTA y GESTOR la ven; la App (CAMPO) no ve la de un ticket ajeno")
+    void fotoDeLinea_consultaLaVe_campoNoLaAjena() throws Exception {
+        Path foto = Files.createTempFile("foto-consulta-it", ".png");
+        Files.write(foto, new byte[]{1, 2, 3});
+        try {
+            Ticket ticket = Ticket.builder().origen("MANUAL").estacion("TEST FOTO")
+                    .fechaHora(LocalDateTime.of(2031, 11, 3, 9, 0)).importeTotal(new BigDecimal("20.00"))
+                    .estadoCotejo("PENDIENTE").build();
+            ticket.getLineas().add(TicketLinea.builder().ticket(ticket)
+                    .importeTotal(new BigDecimal("20.00")).fotoUrl(foto.toString()).build());
+            ticket = ticketRepository.save(ticket);
+            ticketId = ticket.getId();
+            String ruta = "/api/tickets/lineas/" + ticket.getLineas().get(0).getId() + "/foto";
+
+            assertThat(peticion(HttpMethod.GET, ruta, consulta).getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(peticion(HttpMethod.GET, ruta, gestor).getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(peticion(HttpMethod.GET, ruta, campo).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        } finally {
+            Files.deleteIfExists(foto);
+        }
     }
 
     private Long oficina(String username, Rol rol) {

@@ -197,7 +197,7 @@ public class TicketService {
      * Foto de una línea de ticket (ver TicketLinea.fotoUrl — es una ruta en
      * disco, no una URL servible; este es el único punto que la lee). Mismo
      * criterio de autorización que obtenerPropioPendiente: dueño del ticket
-     * o ADMIN/GESTOR (comprobado por el caller vía esAdmin).
+     * o ADMIN/GESTOR/CONSULTA (comprobado por el caller vía esAdmin).
      */
     @Transactional(readOnly = true)
     public FotoLinea obtenerFotoLinea(Long lineaId, String username, boolean esAdmin) {
@@ -321,6 +321,8 @@ public class TicketService {
         ticket.setEstadoCotejo("PENDIENTE");
         limpiarIncidenciaAutomatica(ticket);
         ticket.setResueltoEn(null);
+        // Sin incidencia no queda nada que atender. La marcada a mano no pasa por aqui al borrar la factura y conserva el suyo
+        ticket.setAsignadoA(null);
     }
 
     /**
@@ -766,13 +768,12 @@ public class TicketService {
     /** Misma tolerancia que OperacionRepository.findParaCotejo. */
     private static final BigDecimal MARGEN_IMPORTE = new BigDecimal("0.10");
 
-    /** La mas cercana en hora al ticket; null si empatan. */
+    /** La mas cercana en hora al ticket y, si empatan, la de importe mas cercano; null si empatan en las dos. */
     private Operacion masCercanaEnHora(List<Operacion> candidatas, Ticket ticket) {
-        List<Operacion> porHora = candidatas.stream()
-                .sorted(Comparator.comparing(op -> distanciaEnHora(op, ticket)))
-                .toList();
-        return distanciaEnHora(porHora.get(0), ticket).compareTo(distanciaEnHora(porHora.get(1), ticket)) < 0
-                ? porHora.get(0) : null;
+        Comparator<Operacion> cercania = Comparator.<Operacion, java.time.Duration>comparing(op -> distanciaEnHora(op, ticket))
+                .thenComparing(op -> diffImporte(op, ticket));
+        List<Operacion> porHora = candidatas.stream().sorted(cercania).toList();
+        return cercania.compare(porHora.get(0), porHora.get(1)) < 0 ? porHora.get(0) : null;
     }
 
     private java.time.Duration distanciaEnHora(Operacion op, Ticket ticket) {

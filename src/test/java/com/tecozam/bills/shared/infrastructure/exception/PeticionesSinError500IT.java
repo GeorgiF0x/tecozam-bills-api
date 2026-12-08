@@ -219,6 +219,18 @@ class PeticionesSinError500IT {
     }
 
     @Test
+    @DisplayName("tarifa con un precio null en la lista: 400 al crear y al editar, no 500")
+    void tarifaConPrecioNull_400() {
+        Map<String, Object> body = new HashMap<>(tarifa("2033-01-01", null));
+        body.put("precios", java.util.Collections.singletonList(null));
+        assertThat(estado(HttpMethod.POST, "/api/tarifas", body)).isEqualTo(400);
+
+        assertThat(estado(HttpMethod.POST, "/api/tarifas", tarifa("2033-01-01", null))).isEqualTo(201);
+        Long id = tarifaRepository.findByProveedorIdOrderByVigenteDesdeDesc(proveedor.getId()).get(0).getId();
+        assertThat(estado(HttpMethod.PUT, "/api/tarifas/" + id, body)).isEqualTo(400);
+    }
+
+    @Test
     @DisplayName("import por PDF sin la IA disponible: 400 con mensaje, no 500")
     void importPdfSinIa_400() {
         SoftAssertions soft = new SoftAssertions();

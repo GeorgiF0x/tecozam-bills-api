@@ -4,7 +4,6 @@ import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.trabajador.dto.ImportTrabajadoresReportDTO;
 import com.tecozam.bills.trabajador.infrastructure.import_.FilaTrabajadorImportada;
 import com.tecozam.bills.trabajador.infrastructure.import_.TrabajadorXlsxRowParser;
-import com.tecozam.bills.trabajador.infrastructure.persistence.TrabajadorRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Row;
@@ -39,7 +38,6 @@ import java.util.Optional;
 public class TrabajadorImportService {
 
     private final TrabajadorXlsxRowParser parser;
-    private final TrabajadorRepository trabajadorRepository;
     private final TrabajadorResolver trabajadorResolver;
 
     @Transactional
@@ -91,23 +89,12 @@ public class TrabajadorImportService {
      * @return true si la fila ya existia (no se creo nada nuevo)
      */
     public boolean procesarFilaValidada(FilaTrabajadorImportada fila) {
-        boolean existia = yaExiste(fila);
+        // La misma busqueda que hara el resolver: si no, un homonimo con otro DNI salia como existente y se creaba
+        boolean existia = trabajadorResolver
+                .buscar(fila.nombre(), fila.apellidos(), fila.email(), fila.dniNie()).isPresent();
         trabajadorResolver.resolver(
                 fila.nombre(), fila.apellidos(), fila.email(), fila.dniNie(), fila.origen());
         return existia;
-    }
-
-    /** Misma prioridad de deduplicacion que {@link TrabajadorResolver#resolver}
-     *  (email, si no nombre+apellidos — dniNie no es consultable directo por
-     *  estar cifrado en BD). */
-    private boolean yaExiste(FilaTrabajadorImportada fila) {
-        if (fila.email() != null && !fila.email().isBlank()
-                && trabajadorRepository.existsByEmail(fila.email().trim())) {
-            return true;
-        }
-        return trabajadorRepository
-                .findFirstByNombreIgnoreCaseAndApellidosIgnoreCase(fila.nombre().trim(), fila.apellidos().trim())
-                .isPresent();
     }
 
     private String describirFila(FilaTrabajadorImportada fila) {

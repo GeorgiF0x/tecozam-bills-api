@@ -1,5 +1,6 @@
 package com.tecozam.bills.tarifa.dto;
 
+import com.tecozam.bills.tarifa.dto.CreateTarifaRequest.PrecioInput;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
@@ -10,5 +11,5 @@ public record UpdateTarifaRequest(
     @NotNull LocalDate vigenteDesde,
     LocalDate vigenteHasta,
     String observaciones,
-    @Valid @NotNull List<CreateTarifaRequest.PrecioInput> precios
+    @Valid @NotNull List<@NotNull PrecioInput> precios
 ) {}

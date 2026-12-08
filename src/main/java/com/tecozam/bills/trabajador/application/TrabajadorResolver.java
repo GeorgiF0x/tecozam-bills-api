@@ -56,19 +56,8 @@ public class TrabajadorResolver {
             String dniNie,
             OrigenTrabajador origen) {
 
-        String dni = dniNie != null && !dniNie.isBlank() ? dniNie.trim() : null;
-        if (dni != null) {
-            Optional<Trabajador> match = porNombre(nombre, apellidos, dni);
-            if (match.isPresent()) return match.get();
-        }
-
-        if (email != null && !email.isBlank()) {
-            Optional<Trabajador> byEmail = trabajadorRepository.findByEmail(email.trim());
-            if (byEmail.isPresent()) return byEmail.get();
-        }
-
-        Optional<Trabajador> byNombre = porNombre(nombre, apellidos, dni);
-        if (byNombre.isPresent()) return byNombre.get();
+        Optional<Trabajador> existente = buscar(nombre, apellidos, email, dniNie);
+        if (existente.isPresent()) return existente.get();
 
         Trabajador nuevo = Trabajador.builder()
                 .nombre(safe(nombre))
@@ -82,6 +71,25 @@ public class TrabajadorResolver {
         log.info("Trabajador creado por TrabajadorResolver: {} {} (id={}, origen={})",
                 nuevo.getNombre(), nuevo.getApellidos(), nuevo.getId(), nuevo.getOrigen());
         return nuevo;
+    }
+
+    /**
+     * El Trabajador que {@link #resolver} reutilizaria, sin crear nada; vacio si
+     * crearia uno nuevo. El import lo usa para contar la fila como existente o creada.
+     */
+    public Optional<Trabajador> buscar(String nombre, String apellidos, String email, String dniNie) {
+        String dni = dniNie != null && !dniNie.isBlank() ? dniNie.trim() : null;
+        if (dni != null) {
+            Optional<Trabajador> match = porNombre(nombre, apellidos, dni);
+            if (match.isPresent()) return match;
+        }
+
+        if (email != null && !email.isBlank()) {
+            Optional<Trabajador> byEmail = trabajadorRepository.findByEmail(email.trim());
+            if (byEmail.isPresent()) return byEmail;
+        }
+
+        return porNombre(nombre, apellidos, dni);
     }
 
     /**
@@ -105,8 +113,13 @@ public class TrabajadorResolver {
                 .findByNombreIgnoreCaseAndApellidosIgnoreCaseAndEliminadoEnIsNull(safe(nombre), safe(apellidos))
                 .stream()
                 .filter(t -> dni == null || t.getDniNie() == null || t.getDniNie().isBlank()
-                        || t.getDniNie().trim().equalsIgnoreCase(dni))
+                        || normalizarDni(t.getDniNie()).equals(normalizarDni(dni)))
                 .findFirst();
+    }
+
+    /** «12345678-A» y «12345678a» son el mismo DNI: sin separadores y en mayusculas. */
+    private static String normalizarDni(String dni) {
+        return dni.replaceAll("[^A-Za-z0-9]", "").toUpperCase();
     }
 
     private static String safe(String s) {

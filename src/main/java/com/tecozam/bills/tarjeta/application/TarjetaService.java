@@ -13,7 +13,6 @@ import com.tecozam.bills.prestamo.infrastructure.persistence.PrestamoRepository;
 import com.tecozam.bills.proveedor.domain.Proveedor;
 import com.tecozam.bills.proveedor.infrastructure.persistence.ProveedorRepository;
 import com.tecozam.bills.shared.domain.enums.EstadoRecurso;
-import com.tecozam.bills.shared.domain.enums.Rol;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.shared.infrastructure.exception.DuplicateResourceException;
 import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
@@ -35,6 +34,8 @@ import com.tecozam.bills.vehiculo.domain.Vehiculo;
 import com.tecozam.bills.vehiculo.infrastructure.persistence.VehiculoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -276,7 +277,7 @@ public class TarjetaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Tarjeta", tarjetaId));
 
         Trabajador trabajador = resolveTrabajador(username);
-        boolean esAdmin = isAdmin(username);
+        boolean esAdmin = isAdmin();
 
         if (!esAdmin) {
             if (trabajador == null) {
@@ -340,11 +341,15 @@ public class TarjetaService {
         return legacy != null ? legacy.getTrabajador() : null;
     }
 
-    private boolean isAdmin(String username) {
-        // Solo los usuarios legacy/oficina pueden ser ADMIN
-        return usuarioRepository.findByUsername(username)
-                .map(u -> Rol.ADMIN.equals(u.getRol()))
-                .orElse(false);
+    /**
+     * Por el rol de la sesion, no por la tabla heredada {@code usuarios}: un
+     * operario con el mismo username que un ADMIN heredado se saltaba la
+     * comprobacion de asignacion y guardaba el PIN de una tarjeta ajena.
+     */
+    private boolean isAdmin() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
     private MiTarjetaDTO toMiTarjetaDTO(TarjetaAsignacion asignacion) {

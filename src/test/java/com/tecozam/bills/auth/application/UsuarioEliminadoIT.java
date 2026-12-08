@@ -106,6 +106,24 @@ class UsuarioEliminadoIT {
         assertThat(admin.isEliminado()).isFalse();
     }
 
+    @Test
+    @DisplayName("un ADMIN no puede rechazarse a si mismo (400, como desactivarse o eliminarse); a otro usuario si lo rechaza")
+    void adminNoSeRechazaASiMismo() {
+        Long adminId = oficinaIds.get(0);
+
+        assertThat(patch("/api/usuarios/oficina/" + adminId + "/rechazar", adminToken).getStatusCode().value()).isEqualTo(400);
+
+        UsuarioOficina admin = usuarioOficinaRepository.findById(adminId).orElseThrow();
+        assertThat(admin.isActivo()).isTrue();
+        assertThat(admin.getEstadoRegistro()).isEqualTo(EstadoRegistro.ACTIVO);
+
+        UsuarioOficina otro = oficina("borradotest_rechazado_it", Rol.GESTOR);
+        oficinaIds.add(otro.getId());
+        assertThat(patch("/api/usuarios/oficina/" + otro.getId() + "/rechazar", adminToken).getStatusCode().value()).isEqualTo(200);
+        assertThat(usuarioOficinaRepository.findById(otro.getId()).orElseThrow().getEstadoRegistro())
+                .isEqualTo(EstadoRegistro.RECHAZADO);
+    }
+
     private UsuarioOficina oficina(String username, Rol rol) {
         return usuarioOficinaRepository.save(UsuarioOficina.builder()
                 .username(username).password(passwordEncoder.encode(PASSWORD))

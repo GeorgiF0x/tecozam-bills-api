@@ -47,6 +47,14 @@ class TrabajadorResolverIT {
     }
 
     @Test
+    @DisplayName("mismo nombre y mismo DNI con otro formato (guion): reutiliza el trabajador")
+    void mismoDniConOtroFormato_reutiliza() {
+        Trabajador existente = guardar("Juan", "Formato Resolver IT", "12345678-A");
+        assertThat(resolver.resolver("Juan", "Formato Resolver IT", null, "12345678a", OrigenTrabajador.CAMPO).getId())
+                .isEqualTo(existente.getId());
+    }
+
+    @Test
     @DisplayName("mismo nombre y el existente sin DNI: reutiliza el trabajador (como antes)")
     void mismoNombreExistenteSinDni_reutiliza() {
         Trabajador existente = guardar("Luis", "Sin Dni Resolver IT", null);

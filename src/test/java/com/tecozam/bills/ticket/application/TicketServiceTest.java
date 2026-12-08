@@ -1445,6 +1445,8 @@ class TicketServiceTest {
     void eliminarYReimportarFactura_noCotejaUnaIncidenciaMarcadaAMano() {
         Ticket fraude = ticketReintentable("INCIDENCIA", "OTRO", "Sospecha de fraude: repostaje fuera de ruta");
         fraude.setOperacionCotejada(operacionDeFactura(70L));
+        var responsable = usuario(7L, com.tecozam.bills.shared.domain.enums.Rol.GESTOR);
+        fraude.setAsignadoA(responsable);
         Ticket cotejado = ticketReintentable("INCIDENCIA", "PRECIO_NO_CONCUERDA",
                 "Auto-detectado: Importe ticket: 107,00€ vs operación: 90,00€ (diferencia >5%)\nNota del gestor");
         cotejado.setOperacionCotejada(operacionDeFactura(70L));
@@ -1457,6 +1459,7 @@ class TicketServiceTest {
         assertThat(fraude.getEstadoCotejo()).isEqualTo("INCIDENCIA");
         assertThat(fraude.getOperacionCotejada()).isNull();
         assertThat(fraude.getTipoIncidencia()).isEqualTo("OTRO");
+        assertThat(fraude.getAsignadoA()).isEqualTo(responsable);
         assertThat(cotejado.getEstadoCotejo()).isEqualTo("PENDIENTE");
         assertThat(cotejado.getOperacionCotejada()).isNull();
         assertThat(cotejado.getTipoIncidencia()).isNull();
@@ -1510,6 +1513,41 @@ class TicketServiceTest {
 
         assertThat(ticket.getEstadoCotejo()).isEqualTo("MULTIPLE");
         assertThat(ticket.getOperacionCotejada()).isNull();
+    }
+
+    @Test
+    @DisplayName("B4: 50,00 € a las 09:30 y 50,08 € a las 10:30 frente a un ticket de 50,00 € a las 10:00: empatan en hora y gana la de importe exacto, no MULTIPLE")
+    void cotejarPendientes_mismaDistanciaEnHora_ganaElImporteExacto() {
+        Ticket ticket = Ticket.builder().estadoCotejo("PENDIENTE").fechaHora(LocalDateTime.of(2026, 7, 1, 10, 0))
+                .importeTotal(new BigDecimal("50.00")).numTarjeta4ultimos("5614").build();
+        Operacion exacta = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 9, 30)).importeTotal(new BigDecimal("50.00")).build();
+        Operacion casi = Operacion.builder().fechaHora(LocalDateTime.of(2026, 7, 1, 10, 30)).importeTotal(new BigDecimal("50.08")).build();
+        when(ticketRepository.findByEstadoCotejo("PENDIENTE")).thenReturn(List.of(ticket));
+        when(usuarioRepository.findAll()).thenReturn(List.of());
+        when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("5614"))).thenReturn(List.of(casi, exacta));
+
+        service.cotejarPendientes();
+
+        assertThat(ticket.getOperacionCotejada()).isEqualTo(exacta);
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    @Test
+    @DisplayName("B3: desvincular un ticket COTEJADO le quita tambien el responsable (asignadoA)")
+    void desvincular_quitaElResponsable() {
+        Ticket ticket = ticketReintentable("COTEJADO", null, null);
+        ticket.setId(10L);
+        ticket.setOperacionCotejada(operacionDeFactura(70L));
+        ticket.setAsignadoA(usuario(7L, com.tecozam.bills.shared.domain.enums.Rol.GESTOR));
+        when(ticketRepository.findById(10L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.desvincular(10L);
+
+        assertThat(ticket.getAsignadoA()).isNull();
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(ticket.getOperacionCotejada()).isNull();
+        verify(ticketRepository).save(ticket);
     }
 
     @Test

@@ -160,8 +160,11 @@ public class UsuarioOficinaService {
         return toDTO(usuario);
     }
 
-    public UsuarioOficinaDTO rechazar(Long id) {
+    public UsuarioOficinaDTO rechazar(Long id, String usernameSolicitante) {
         UsuarioOficina usuario = findOrThrow(id);
+        if (usuario.getUsername().equalsIgnoreCase(usernameSolicitante)) {
+            throw new BusinessException("No puedes rechazar tu propio usuario");
+        }
         usuario.setEstadoRegistro(EstadoRegistro.RECHAZADO);
         usuario.setActivo(false);
         usuarioOficinaRepository.save(usuario);
