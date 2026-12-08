@@ -1620,8 +1620,34 @@ class TicketServiceTest {
 
         assertThatThrownBy(() -> service.createOcrValidado("campo1", request, request.lineas(), List.of()))
                 .isInstanceOf(com.tecozam.bills.shared.infrastructure.exception.BusinessException.class)
-                .hasMessageContaining("fecha");
+                .hasMessage("El ticket no tiene fecha y hora: escríbelas antes de enviarlo")
+                .extracting("field").isEqualTo("fechaHora");
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    @Test
+    @DisplayName("un ticket OCR con varias fotos en el que solo una línea trae fecha toma esa fecha y se crea")
+    void createOcrValidado_unaLineaSinFecha_usaLaFechaDeLaOtra() {
+        UsuarioCampo campo = new UsuarioCampo();
+        campo.setUsername("campo1");
+        campo.setTrabajador(trabajador);
+        when(usuarioCampoRepository.findByUsername("campo1")).thenReturn(Optional.of(campo));
+        when(tarjetaRepository.findById(200L)).thenReturn(Optional.of(tarjeta));
+        when(tarjetaAsignacionRepository.findActivaByTarjetaIdAndTrabajadorId(eq(200L), eq(2L), any(LocalDate.class)))
+                .thenReturn(Optional.of(new TarjetaAsignacion()));
+        when(vehiculoRepository.findById(1L)).thenReturn(Optional.of(vehiculo));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        LocalDateTime fecha = LocalDateTime.of(2026, 6, 5, 16, 23);
+        CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
+                200L, null, CategoriaRecurso.VEHICULO, 1L, 5L, null, TipoGasto.COMBUSTIBLE,
+                List.of(new LineaOcrDTO(0, "E.S. X", null, "GASOLEO", null, null, null,
+                                new BigDecimal("20.00"), new BigDecimal("1.500"), new BigDecimal("30.00")),
+                        new LineaOcrDTO(1, "E.S. X", fecha, "GASOLEO", null, null, null,
+                                new BigDecimal("20.00"), new BigDecimal("1.500"), new BigDecimal("30.00"))));
+
+        var creado = service.createOcrValidado("campo1", request, request.lineas(), List.of());
+
+        assertThat(creado.fechaHora()).isEqualTo(fecha);
     }
 
     @Test

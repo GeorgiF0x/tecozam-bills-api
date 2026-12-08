@@ -234,6 +234,14 @@ class LlmFacturaParserTest {
     }
 
     @Test
+    @DisplayName("los proveedores que no son Moeve ni Repsol (p. ej. GALP) siguen sin guardar el descuento que lea la IA")
+    void construirResultado_otroProveedor_noGuardaElDescuento() throws Exception {
+        Operacion op = primeraOperacionCon(new LlmFacturaParser("GALP", "fake-key", "gpt-4.1-mini"), "5.61");
+
+        assertThat(op.getDtoTotal()).isNull();
+    }
+
+    @Test
     @DisplayName("B11: una TIENDA o un PEAJE leidos por la IA con el importe en la columna de cantidad no entran como litros; el gasoil si")
     void construirResultado_sinLitrosReales_noGuardaCantidad() throws Exception {
         String json = """
@@ -262,6 +270,41 @@ class LlmFacturaParserTest {
         assertThat(ops.get(0).getCantidad()).isNull();
         assertThat(ops.get(1).getCantidad()).isNull();
         assertThat(ops.get(2).getCantidad()).isEqualByComparingTo(new BigDecimal("32.94"));
+    }
+
+    @Test
+    @DisplayName("la gasolina y el AdBlue leídos por la IA conservan los litros; un lavado o un lubricante no")
+    void construirResultado_gasolinaYAdblueConservanLitros() throws Exception {
+        String json = """
+                {
+                  "numFactura": "A260737027", "fecha": "2026-07-31",
+                  "periodoDesde": null, "periodoHasta": null, "vencimiento": null,
+                  "numCuenta": null, "nifCliente": null, "iban": null,
+                  "baseImponible": 0, "totalIva": 0, "totalFactura": 0,
+                  "conceptos": [],
+                  "tarjetas": [{ "numTarjeta": "7078833651673556", "alias": null, "conductor": null,
+                    "operaciones": [
+                      { "referencia": null, "fechaHora": "2026-07-12T12:06:00", "conceptoOriginal": "EFITEC 95",
+                        "conceptoUnificado": "GASOLINA", "establecimiento": null, "cantidad": 30.5,
+                        "precioUnitario": null, "importeTotal": 50.00, "dtoTotal": null },
+                      { "referencia": null, "fechaHora": "2026-07-12T12:07:00", "conceptoOriginal": "ADBLUE",
+                        "conceptoUnificado": "ADBLUE", "establecimiento": null, "cantidad": 10.0,
+                        "precioUnitario": null, "importeTotal": 9.00, "dtoTotal": null },
+                      { "referencia": null, "fechaHora": "2026-07-12T12:08:00", "conceptoOriginal": "LAVADO",
+                        "conceptoUnificado": "LAVADO", "establecimiento": null, "cantidad": 8.0,
+                        "precioUnitario": null, "importeTotal": 8.00, "dtoTotal": null },
+                      { "referencia": null, "fechaHora": "2026-07-12T12:09:00", "conceptoOriginal": "LUBRICANTE",
+                        "conceptoUnificado": "LUBRICANTE", "establecimiento": null, "cantidad": 12.5,
+                        "precioUnitario": null, "importeTotal": 12.50, "dtoTotal": null } ] }]
+                }
+                """;
+
+        var ops = parser.construirResultado(mapper.readTree(json)).getTarjetaResumenes().get(0).getOperaciones();
+
+        assertThat(ops.get(0).getCantidad()).isEqualByComparingTo(new BigDecimal("30.5"));
+        assertThat(ops.get(1).getCantidad()).isEqualByComparingTo(new BigDecimal("10.0"));
+        assertThat(ops.get(2).getCantidad()).isNull();
+        assertThat(ops.get(3).getCantidad()).isNull();
     }
 
     @Test

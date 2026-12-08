@@ -421,4 +421,48 @@ class RepsolFacturaParserTest {
         assertThat(ops.get(0).getFechaHora()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 28, 14, 44));
         assertThat(ops.get(1).getFechaHora()).isEqualTo(java.time.LocalDateTime.of(2027, 1, 10, 10, 46));
     }
+
+    @Test
+    @DisplayName("el fin del periodo sale de la cabecera real «Fecha de operación 16/12/2026 AL 15/01/2027»: 15/01/2027")
+    void extractFinPeriodoDeLaCabecera() throws Exception {
+        // Privado y solo se llama desde parse(InputStream), que necesita un PDF
+        java.lang.reflect.Method m = RepsolFacturaParser.class.getDeclaredMethod("extractFinPeriodo", List.class);
+        m.setAccessible(true);
+
+        Object fin = m.invoke(parser, List.of("Fecha de operación 16/12/2026 AL 15/01/2027"));
+
+        assertThat(fin).isEqualTo(java.time.LocalDate.of(2027, 1, 15));
+    }
+
+    @Test
+    @DisplayName("en un periodo que cruza de año, los extremos caen en su año: 16/12 08:00 y 31/12 23:59 son de 2026; 15/01 00:01 es de 2027")
+    void parseOperacionesExtremosDeUnPeriodoQueCruzaDeAnio() {
+        List<String> lines = List.of(
+                "Nº de Tarjeta 7078 8336 5167 1188 Nº de Matrícula DUMITRU Conductor",
+                "1855776 31/12 23:59 DIESEL E+ NEOTECH (L) E.S. OIARTZUN GI 636 P.K. 88.390 47,93 1,70900 1,70900 81,91 14,00 6,71 75,20 TF",
+                "1776349 15/01 00:01 DIESEL E+ NEOTECH (L) E.S. GUREGAS MIRAMON POL. 45,62 1,70900 1,70900 77,96 14,00 6,39 71,57",
+                "1776350 16/12 08:00 DIESEL E+ NEOTECH (L) E.S. GUREGAS MIRAMON POL. 45,62 1,70900 1,70900 77,96 14,00 6,39 71,57");
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+
+        parser.parseOperaciones(lines, tarjetas, java.time.LocalDate.of(2027, 1, 15));
+
+        assertThat(tarjetas.get(0).getOperaciones()).extracting(Operacion::getFechaHora).containsExactly(
+                java.time.LocalDateTime.of(2026, 12, 31, 23, 59),
+                java.time.LocalDateTime.of(2027, 1, 15, 0, 1),
+                java.time.LocalDateTime.of(2026, 12, 16, 8, 0));
+    }
+
+    @Test
+    @DisplayName("en un periodo dentro del mismo año («01/07/2026 AL 31/07/2026») el 12/07 es de 2026")
+    void parseOperacionesPeriodoDentroDelMismoAnio() {
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+
+        parser.parseOperaciones(List.of(
+                "Nº de Tarjeta 7078 8336 5167 1188 Nº de Matrícula DUMITRU Conductor",
+                "1776349 12/07 10:46 DIESEL E+ NEOTECH (L) E.S. GUREGAS MIRAMON POL. 45,62 1,70900 1,70900 77,96 14,00 6,39 71,57"),
+                tarjetas, java.time.LocalDate.of(2026, 7, 31));
+
+        assertThat(tarjetas.get(0).getOperaciones().get(0).getFechaHora())
+                .isEqualTo(java.time.LocalDateTime.of(2026, 7, 12, 10, 46));
+    }
 }

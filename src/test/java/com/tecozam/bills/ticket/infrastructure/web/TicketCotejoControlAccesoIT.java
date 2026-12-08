@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,22 +52,26 @@ class TicketCotejoControlAccesoIT {
 
     private Long consultaId;
     private Long gestorId;
+    private Long adminId;
     private Long campoId;
     private Long ticketId;
     private String consulta;
     private String gestor;
+    private String admin;
     private String campo;
 
     @BeforeEach
     void crearUsuariosYEntrar() {
         consultaId = oficina("cotejo_consulta_it", Rol.CONSULTA);
         gestorId = oficina("cotejo_gestor_it", Rol.GESTOR);
+        adminId = oficina("cotejo_admin_it", Rol.ADMIN);
         campoId = usuarioCampoRepository.save(UsuarioCampo.builder()
                 .username("cotejo_campo_it").password(passwordEncoder.encode(PASSWORD))
                 .activo(true).estadoRegistro(EstadoRegistro.ACTIVO).build()).getId();
 
         consulta = login("/api/auth/oficina/login", "cotejo_consulta_it");
         gestor = login("/api/auth/oficina/login", "cotejo_gestor_it");
+        admin = login("/api/auth/oficina/login", "cotejo_admin_it");
         campo = login("/api/auth/campo/login", "cotejo_campo_it");
     }
 
@@ -77,6 +82,7 @@ class TicketCotejoControlAccesoIT {
         }
         usuarioOficinaRepository.deleteById(consultaId);
         usuarioOficinaRepository.deleteById(gestorId);
+        usuarioOficinaRepository.deleteById(adminId);
         usuarioCampoRepository.deleteById(campoId);
     }
 
@@ -102,11 +108,34 @@ class TicketCotejoControlAccesoIT {
     }
 
     @Test
-    @DisplayName("B16: CONSULTA sigue sin poder escribir: ni cotejar ni marcar incidencias")
+    @DisplayName("CONSULTA no puede escribir nada: 403 al cotejar, vincular, desvincular, resolver, marcar incidencias, borrar tickets o facturas y marcar facturas revisadas")
     void consultaNoPuedeEscribir() {
-        assertThat(peticion(HttpMethod.POST, "/api/tickets/cotejar", consulta).getStatusCode())
+        List<Object[]> escrituras = List.of(
+                new Object[]{HttpMethod.PATCH, "/api/tickets/999999/vincular/1", "{}"},
+                new Object[]{HttpMethod.PATCH, "/api/tickets/999999/desvincular", "{}"},
+                new Object[]{HttpMethod.PATCH, "/api/tickets/999999/resolver", "{}"},
+                new Object[]{HttpMethod.PATCH, "/api/tickets/999999/incidencia", "{}"},
+                new Object[]{HttpMethod.POST, "/api/tickets/cotejar", "{}"},
+                new Object[]{HttpMethod.DELETE, "/api/tickets/999999", null},
+                new Object[]{HttpMethod.DELETE, "/api/tickets", "[999999]"},
+                new Object[]{HttpMethod.PATCH, "/api/facturas/999999/revisada", "{}"},
+                new Object[]{HttpMethod.PATCH, "/api/facturas/revisadas", "[999999]"},
+                new Object[]{HttpMethod.DELETE, "/api/facturas/999999", null},
+                new Object[]{HttpMethod.DELETE, "/api/facturas", "[999999]"});
+        for (Object[] e : escrituras) {
+            assertThat(peticion((HttpMethod) e[0], (String) e[1], (String) e[2], consulta).getStatusCode())
+                    .as("CONSULTA %s %s", e[0], e[1]).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        // POST /api/tickets valida el cuerpo (@Valid) antes que @PreAuthorize: con «{}» da 400, pero nunca 2xx
+        assertThat(peticion(HttpMethod.POST, "/api/tickets", "{}", consulta).getStatusCode().is2xxSuccessful()).isFalse();
+    }
+
+    @Test
+    @DisplayName("CONSULTA no ve el detalle de un ticket ni los candidatos para vincular, que la web no le pide")
+    void consultaNoVeDetalleNiCandidatos() {
+        assertThat(peticion(HttpMethod.GET, "/api/tickets/999999", consulta).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(peticion(HttpMethod.PATCH, "/api/tickets/999999/incidencia", consulta).getStatusCode())
+        assertThat(peticion(HttpMethod.GET, "/api/tickets/candidatos-vincular", consulta).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -117,6 +146,16 @@ class TicketCotejoControlAccesoIT {
         assertThat(peticion(HttpMethod.GET, "/api/operaciones", campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(peticion(HttpMethod.GET, "/api/operaciones/factura/999999", campo).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("la App (CAMPO) no ve el detalle de un ticket ni los candidatos para vincular, pero sí sus propios tickets")
+    void campoNoVeDetalleNiCandidatos_siSusTickets() {
+        assertThat(peticion(HttpMethod.GET, "/api/tickets/999999", campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.GET, "/api/tickets/candidatos-vincular", campo).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.GET, "/api/tickets/mis-tickets", campo).getStatusCode())
+                .isNotEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -158,6 +197,21 @@ class TicketCotejoControlAccesoIT {
                 .containsEntry("estadoCotejo", "PENDIENTE")
                 .containsEntry("observaciones", "vehículo prestado")
                 .doesNotContainKeys("operacionCotejadaId", "tipoIncidencia", "resueltoEn");
+        assertThat(ticketRepository.findById(ticketId).orElseThrow().getEstadoCotejo()).isEqualTo("PENDIENTE");
+    }
+
+    @Test
+    @DisplayName("el ADMIN también desvincula: 200 y el ticket vuelve a PENDIENTE")
+    void adminDesvincula() {
+        ticketId = ticketRepository.save(Ticket.builder().origen("MANUAL").estacion("TEST DESVINCULAR ADMIN")
+                .fechaHora(LocalDateTime.of(2035, 1, 1, 10, 0)).importeTotal(new BigDecimal("9.99"))
+                .estadoCotejo("SIN_COINCIDENCIA").build()).getId();
+
+        ResponseEntity<Map> res = restTemplate.exchange("/api/tickets/" + ticketId + "/desvincular", HttpMethod.PATCH,
+                new HttpEntity<>(cabeceras(admin)), Map.class);
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res.getBody()).containsEntry("estadoCotejo", "PENDIENTE");
         assertThat(ticketRepository.findById(ticketId).orElseThrow().getEstadoCotejo()).isEqualTo("PENDIENTE");
     }
 
@@ -206,7 +260,10 @@ class TicketCotejoControlAccesoIT {
     }
 
     private ResponseEntity<String> peticion(HttpMethod metodo, String path, String token) {
-        String cuerpo = metodo == HttpMethod.GET ? null : "{}";
+        return peticion(metodo, path, metodo == HttpMethod.GET ? null : "{}", token);
+    }
+
+    private ResponseEntity<String> peticion(HttpMethod metodo, String path, String cuerpo, String token) {
         return restTemplate.exchange(path, metodo, new HttpEntity<>(cuerpo, cabeceras(token)), String.class);
     }
 }
