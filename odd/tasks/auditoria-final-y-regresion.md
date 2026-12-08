@@ -24,7 +24,7 @@ Rama: main en los tres repos, con commits por unidad. El push de los frontends l
 - [x] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada. Commits d3acce0, ee3ead1 y 7e63eb6: tsc y build OK, e2e 17/17 con la API simulada. Retira el botón OCR y el centro de coste del ticket manual. Corrección cba9a10. Verificada; RDD aprobada.
 - [x] T3 (S2): comando para pasar la suite contra una BD Flyway creada desde cero. Ruta: inline. Commits 1bd9c24 y 45b0337 (`MSSQL_BD`).
 - [x] T4 (S2): batería E2E de flujos críticos (1bea2ef). Se le añaden `regresion/web` (18), `regresion/pwa/auditoria-app` (11) y `regresion/api/permisos-por-rol` (6fd4107). Contra la demo con el backend nuevo: `regresion-api` 12/12. Ruta: inline.
-- [ ] T5 (S3): versión, guía y entrega. Ruta: inline.
+- [ ] T5 (S3): versión, guía y entrega. Ruta: inline. Guía y novedades listas; los tres repos en main y en la demo. Falta el envío al cliente.
 
 Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con superficies disjuntas, que se lanzan juntas en un turno. A y B comparten repositorio, así que B va en un worktree y cada una usa su propia BD (`MSSQL_BD`) para que no choquen `target/` ni los datos.
 
@@ -68,5 +68,7 @@ Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con sup
     - La herramienta sigue viendo como pendiente el rango 9a312c3..HEAD de main entero, porque el merge 3c8ec99 junta dos tramos revisados por separado.
   - Backend subido a main (e0bed71) y desplegado en la demo: el endpoint `desvincular` responde.
   - Guía `GUIAS/GUIA-ACTUALIZACION-2026-12-08.pdf` (8 páginas) y `GUIAS/NOVEDADES-2026-12-08.pdf` (2 páginas) actualizadas con la auditoría y con la lista de lo que queda fuera.
-  - Pendiente (decisión del usuario): subir web y App a main, y después enviar la guía a Diego.
+  - Web (6fd4107 y el arreglo del test d38a09f) y App (7590b70) subidas a main con la confirmación del usuario y publicadas en la demo.
+  - Contra la demo: `regresion-web` 18/18 y `regresion-app` 12/12 (tres pasadas, tras estabilizar la espera de la pantalla sin cámara).
+  - Pendiente: enviar la guía a Diego y las novedades al departamento; después, que Diego aplique el backend y haga «Sync fork».
 
