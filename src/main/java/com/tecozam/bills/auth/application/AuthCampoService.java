@@ -11,6 +11,7 @@ import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
 import com.tecozam.bills.shared.infrastructure.security.JwtTokenProvider;
 import com.tecozam.bills.webauthn.infrastructure.config.WebauthnProperties;
+import com.tecozam.bills.webauthn.infrastructure.persistence.WebauthnCredentialRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -41,6 +42,7 @@ public class AuthCampoService {
     private final PasswordEncoder passwordEncoder;
     private final JwtConfig jwtConfig;
     private final WebauthnProperties webauthnProperties;
+    private final WebauthnCredentialRepository webauthnCredentialRepository;
 
     public TokenResponse login(LoginRequest request) {
         UsuarioCampo usuario = usuarioCampoRepository.findByUsername(request.username())
@@ -148,7 +150,8 @@ public class AuthCampoService {
                 u.isActivo(),
                 u.getEstadoRegistro().name(),
                 u.getCreadoEn(),
-                webauthnProperties.isEnabled(),
+                // La App lo lee como «tiene huella en este servidor»: sin ella le ofrece activarla
+                webauthnProperties.isEnabled() && webauthnCredentialRepository.findActiveByUsuarioCampoId(u.getId()).isPresent(),
                 u.isPuedeEditarTickets());
     }
 
