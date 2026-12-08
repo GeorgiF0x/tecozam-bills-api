@@ -53,6 +53,18 @@ public class AlertaScheduler {
         log.info("Verificación completada: {} préstamos procesados", procesados);
     }
 
+    /** Lo lee el operario en la App tal cual: recurso en castellano y fecha española. */
+    static String mensaje(Prestamo p) {
+        String recurso = switch (String.valueOf(p.getTipoRecurso())) {
+            case "TARJETA" -> "tarjeta";
+            case "VEHICULO" -> "vehículo";
+            case "VIAT" -> "VIAT";
+            default -> String.valueOf(p.getTipoRecurso()).toLowerCase(java.util.Locale.ROOT);
+        };
+        return "Préstamo de " + recurso + ": vence el "
+                + p.getFechaFinPrevista().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
     private void crearAlertaSiNoExiste(Prestamo p, String tipo, LocalDate fecha) {
         boolean yaExiste = alertaPrestamoRepository
                 .existsByPrestamoIdAndTipoAlertaAndFechaAlerta(p.getId(), tipo, fecha);
@@ -61,7 +73,7 @@ public class AlertaScheduler {
             alerta.setPrestamo(p);
             alerta.setTipoAlerta(tipo);
             alerta.setFechaAlerta(fecha);
-            alerta.setMensaje("Préstamo " + p.getTipoRecurso() + " vence " + p.getFechaFinPrevista().toLocalDate());
+            alerta.setMensaje(mensaje(p));
             alerta.setLeida(false);
             alerta.setEmailEnviado(false);
             alerta.setCreadoEn(LocalDateTime.now());
