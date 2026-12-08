@@ -599,6 +599,22 @@ class MoeveFacturaParserTest {
     }
 
     @Test
+    @DisplayName("parseExtracto no crea una tarjeta fantasma con la línea de cierre «Total matrícula» en minúsculas")
+    void parseExtractoCierreTotalMatriculaEnMinusculas() {
+        // Caso real: en la demo habia ~200 tarjetas acabadas en "," creadas por esta linea de cierre
+        List<String> lines = List.of(
+                "MATRICULA: 03462425M / PAN: 708011008022409211",
+                "E.S. HENARES 10-03-2026 19:59:30 DIESEL STAR 46,95 Lt. 1,819 85,40 LIS -0,704 84,70",
+                "Total matrícula: 03462425M / PAN: 708011008022409211, AGRUPADOS POR MATRICULA 84,70");
+        List<TarjetaResumen> tarjetaResumenes = new ArrayList<>();
+
+        parser.parseExtracto(lines, tarjetaResumenes);
+
+        assertThat(tarjetaResumenes).extracting(TarjetaResumen::getNumTarjeta).containsExactly("708011008022409211");
+        assertThat(tarjetaResumenes.get(0).getOperaciones()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("parseExtracto reconoce Family B en facturas PT (MATRICULA/PAN, fecha dd-MM-yyyy)")
     void parseExtractoFamilyBPt() throws IOException {
         List<String> lines = loadFixture("familyB_pt.txt");

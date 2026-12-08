@@ -620,7 +620,9 @@ public class MoeveFacturaParser implements FacturaParser {
             // El "." tolera tanto la tilde real ("MATRÍCULA") como el "?"
             // literal que PDFBox extrae de algunas facturas PT cuya fuente no
             // mapea bien los caracteres acentuados a Unicode.
-            if (line.matches("(?s)TOTAL MATR.CULA.*")
+            // En mayúsculas y sin tildes, como los detectores de bloque: «Total matrícula: X / PAN: Y,»
+            // llegaba en minúsculas y P_TARJETA_BLOCK_B creaba la tarjeta «Y,».
+            if (stripAccents(line).toUpperCase(Locale.ROOT).matches("(?s)TOTAL MATR.CULA.*")
                     || line.contains("REGISTRATE EN WWW")
                     || line.contains("GESTIONA ON LINE")
                     || line.contains("PAG.:")) {
