@@ -17,11 +17,16 @@ Rama: main en los tres repos, con commits por unidad. El push de los frontends l
 
 ## Tasks
 
-- [ ] T1 (S1): 4 revisiones en paralelo, solo lectura: cotejo/facturas, resto del backend, web y PWA. Ruta: delegada (Mapping trigger: unos 480 ficheros, fuera del presupuesto inline).
-- [ ] T2 (S1): verificar cada hallazgo y corregir los confirmados, con test RED→GREEN. Ruta: inline, salvo que el Writer trigger aplique.
-- [ ] T3 (S2): comando para pasar la suite contra una BD Flyway creada desde cero. Ruta: inline.
-- [ ] T4 (S2): batería E2E de flujos críticos y arreglo de las 2 specs rotas (`prestamo-alerta` y credenciales de operario). Ruta: inline.
+- [x] T1 (S1): 4 revisiones en paralelo, solo lectura: cotejo/facturas, resto del backend, web y PWA. Ruta: delegada (Mapping trigger: unos 480 ficheros, fuera del presupuesto inline).
+- [ ] T2a (S1): unidad A, backend: seguridad, usuarios, maestros y préstamos. Rama main. Ruta: delegada.
+- [ ] T2b (S1): unidad B, backend: cotejo, tickets y facturas, más el endpoint `desvincular` para la web. Worktree `../tecozam-bills-api-worktrees/cotejo`, rama `fix/auditoria-cotejo`. Ruta: delegada.
+- [ ] T2c (S1): unidad C, App: sesión, fotos, formularios y DTO. Ruta: delegada.
+- [ ] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada.
+- [x] T3 (S2): comando para pasar la suite contra una BD Flyway creada desde cero. Ruta: inline. Commits 1bd9c24 y 45b0337 (`MSSQL_BD`).
+- [ ] T4 (S2): batería E2E de flujos críticos (1bea2ef, 11/11 contra la demo). Pendiente: añadir la regresión de los arreglos de T2. Ruta: inline.
 - [ ] T5 (S3): versión, guía y entrega. Ruta: inline.
+
+Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con superficies disjuntas, que se lanzan juntas en un turno. A y B comparten repositorio, así que B va en un worktree y cada una usa su propia BD (`MSSQL_BD`) para que no choquen `target/` ni los datos.
 
 ## Log
 
@@ -30,3 +35,20 @@ Rama: main en los tres repos, con commits por unidad. El push de los frontends l
   - Se parte de la v1.0.23 en main: api 9a312c3, que incluye el descuento de Repsol.
   - Los frontends tienen la versión 1.0.23 sin subir: web 1d7437f, pwa 1c0749b.
   - Esta misma semana aparecieron fallos que la BD de desarrollo no mostraba: las CHECK y las longitudes de Flyway.
+- **L3 (2026-12-08):** resultado de las revisiones.
+  - Unos 90 hallazgos sin verificar, repartidos por unidad en el scratchpad de la sesión: `unidad-A-backend-seguridad.md`, `unidad-B-backend-cotejo.md`, `hallazgos-pwa.md` y `unidad-D-web.md`.
+  - Lo más grave:
+    - Endpoints sin rol: un token de la App lee los DNI, los préstamos y las tarjetas.
+    - Alertas: `leer-todas` marca las de todos.
+    - Un usuario borrado puede seguir entrando, y un username repetido entre oficina y campo da ADMIN.
+    - El cotejo borra las observaciones del gestor.
+    - Las incidencias resueltas sin operación se reabren.
+    - La App cierra la sesión y pierde las fotos si el refresh falla por red.
+    - En la web, el OCR va a un endpoint inexistente y la foto del ticket sale rota.
+  - Quedan fuera, para la lista de entrega:
+    - auditoría vacía;
+    - concurrencia (`@Version` e índice único de la operación cotejada);
+    - refresh único por usuario;
+    - secretos por defecto;
+    - `ValidacionTab` de Gastos.
+
