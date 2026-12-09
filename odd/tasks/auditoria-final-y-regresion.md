@@ -93,4 +93,15 @@ Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con sup
   - Pendiente:
     - enviar la guía a Diego;
     - decisiones del cliente: tarjetas prestadas en la App, `ValidacionTab`, auditoría vacía, refresh único por usuario y limpiar las tarjetas fantasma ya creadas.
+- **L8 (2026-12-09):** el usuario dice: «lo de la huella por ahora lo desactivamos porque me dijeron que no lo querian».
+  - Cambios:
+    - backend: `app.webauthn.enabled` pasa a false por defecto y `/auth/campo/me` añade `biometriaDisponible` (api d067aa4);
+    - App: la pantalla del PIN solo ofrece la contraseña si el servidor no tiene la huella (pwa 2db5a97);
+    - pruebas: las de huella solo se lanzan con `E2E_HUELLA=1` (web ed531a2).
+  - Reactivar: en el `.env`, `APP_WEBAUTHN_ENABLED=true` + `APP_WEBAUTHN_RPID` + `APP_WEBAUTHN_ORIGINS`. Ya no hay paso 3b en la guía; queda explicado en «Lo que queda fuera».
+  - Verificación:
+    - suite 668/668;
+    - RDD aprobada;
+    - en la demo, `biometriaDisponible: false`, recorrido-app 20/20 en dos pasadas y regresion-app 12/12.
+    - Un error CORS durante el arranque del despliegue fue transitorio.
 
