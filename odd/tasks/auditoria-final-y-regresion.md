@@ -24,7 +24,7 @@ Rama: main en los tres repos, con commits por unidad. El push de los frontends l
 - [x] T2d (S1): unidad D, web: OCR, fotos, totales, roles e invalidaciones. Usa el contrato de B14. Ruta: delegada. Commits d3acce0, ee3ead1 y 7e63eb6: tsc y build OK, e2e 17/17 con la API simulada. Retira el botón OCR y el centro de coste del ticket manual. Corrección cba9a10. Verificada; RDD aprobada.
 - [x] T3 (S2): comando para pasar la suite contra una BD Flyway creada desde cero. Ruta: inline. Commits 1bd9c24 y 45b0337 (`MSSQL_BD`).
 - [x] T4 (S2): batería E2E de flujos críticos (1bea2ef). Se le añaden `regresion/web` (18), `regresion/pwa/auditoria-app` (11) y `regresion/api/permisos-por-rol` (6fd4107). Contra la demo con el backend nuevo: `regresion-api` 12/12. Ruta: inline.
-- [ ] T5 (S3): versión, guía y entrega. Ruta: inline. Guía y novedades listas; los tres repos en main y en la demo. Falta el envío al cliente.
+- [ ] T5 (S3): versión, guía y entrega. Ruta: inline. Guía (8 páginas) y novedades listas; los tres repos en main y en la demo, verificados de arriba abajo. Falta el envío al cliente.
 
 Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con superficies disjuntas, que se lanzan juntas en un turno. A y B comparten repositorio, así que B va en un worktree y cada una usa su propia BD (`MSSQL_BD`) para que no choquen `target/` ni los datos.
 
@@ -71,4 +71,26 @@ Ruta de T2a-T2d: Writer trigger (a). Son cuatro unidades independientes, con sup
   - Web (6fd4107 y el arreglo del test d38a09f) y App (7590b70) subidas a main con la confirmación del usuario y publicadas en la demo.
   - Contra la demo: `regresion-web` 18/18 y `regresion-app` 12/12 (tres pasadas, tras estabilizar la espera de la pantalla sin cámara).
   - Pendiente: enviar la guía a Diego y las novedades al departamento; después, que Diego aplique el backend y haga «Sync fork».
+- **L7 (2026-12-09):** el usuario pide: «quiero asegurarme que al mandarles esta version llegue sin fallos prueba las 2 apps de arriba abajo tanto la de bills como fleet». Además pregunta por las pruebas de caja negra y blanca del cotejo.
+  - Pruebas nuevas, reutilizables y contra el backend real:
+    - `recorrido/web` (3 roles y flujos) y `recorrido/app` (todas las pantallas y un ticket con OCR real);
+    - `regresion/api/cotejo-matriz` (19 casos de caja negra);
+    - `CotejoCasosIT` y `FacturaImportTransaccionIT` (sondas del verificador).
+  - Fallos encontrados y corregidos:
+    - lector Moeve: tarjetas fantasma con la línea «Total matrícula» (api cb1410d);
+    - aviso de alertas en crudo (api 03a56af);
+    - `webauthnEnabled` devolvía el interruptor global (api 2096389);
+    - últimos tickets en orden inverso y consulta de versión sin sesión (pwa 061ebc7);
+    - pantalla protegida montada sin sesión (pwa feedd00);
+    - rol CONSULTA enviado a la App, menús por rol, buscadores y textos sin tilde (web a6e3ccd, fce5687).
+  - Configuración: la huella necesita `APP_WEBAUTHN_RPID` y `APP_WEBAUTHN_ORIGINS`. El usuario las puso en Dokploy; en la guía, paso 3b para el cliente.
+  - Resultado final contra la demo (api 2096389, web 890c0d3, pwa feedd00):
+    - regresion-api 31/31, regresion-web 23/23 y regresion-app 12/12;
+    - recorrido-app 21/21 (2 saltadas a propósito);
+    - recorrido-web 62/63 con una carrera de la prueba, corregida (5/5 tras el arreglo);
+    - suite del backend 666/666.
+  - RDD aprobada en todos los candidatos.
+  - Pendiente:
+    - enviar la guía a Diego;
+    - decisiones del cliente: tarjetas prestadas en la App, `ValidacionTab`, auditoría vacía, refresh único por usuario y limpiar las tarjetas fantasma ya creadas.
 
