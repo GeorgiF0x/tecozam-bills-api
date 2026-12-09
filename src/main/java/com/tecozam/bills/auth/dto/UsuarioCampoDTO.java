@@ -14,6 +14,8 @@ public record UsuarioCampoDTO(
         String estadoRegistro,
         LocalDateTime creadoEn,
         boolean webauthnEnabled,
-        boolean puedeEditarTickets
+        boolean puedeEditarTickets,
+        // Huella activada en el servidor (app.webauthn.enabled): sin ella la App solo ofrece la contraseña
+        boolean biometriaDisponible
 ) {
 }

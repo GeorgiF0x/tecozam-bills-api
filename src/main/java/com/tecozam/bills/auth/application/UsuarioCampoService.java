@@ -242,6 +242,7 @@ public class UsuarioCampoService {
                 u.getEstadoRegistro().name(),
                 u.getCreadoEn(),
                 false,
-                u.isPuedeEditarTickets());
+                u.isPuedeEditarTickets(),
+                false);
     }
 }

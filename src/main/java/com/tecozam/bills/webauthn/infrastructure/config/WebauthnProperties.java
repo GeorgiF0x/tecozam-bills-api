@@ -17,8 +17,12 @@ import java.util.Set;
 @Data
 public class WebauthnProperties {
 
-    /** Si false, /pin/reveal acepta sólo password (fallback puro). */
-    private boolean enabled = true;
+    /**
+     * Huella para ver el PIN. Desactivada salvo que el .env la active (APP_WEBAUTHN_ENABLED=true,
+     * con APP_WEBAUTHN_RPID y APP_WEBAUTHN_ORIGINS): el cliente no la quiere por ahora (09/12/2026).
+     * Sin ella, /auth/campo/me lo indica y la App solo ofrece la contraseña.
+     */
+    private boolean enabled = false;
 
     /** Relying Party ID — debe coincidir con el host de la PWA (sin protocolo ni puerto). */
     private String rpId = "localhost";

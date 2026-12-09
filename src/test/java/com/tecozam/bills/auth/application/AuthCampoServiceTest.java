@@ -54,6 +54,22 @@ class AuthCampoServiceTest {
     }
 
     @Test
+    @DisplayName("/me dice a la App si la huella está activada en el servidor, para enseñar o no sus botones")
+    void me_informaDeSiLaHuellaEstaDisponible() {
+        when(webauthnCredentialRepository.findActiveByUsuarioCampoId(7L)).thenReturn(Optional.empty());
+        assertThat(service.me("op").biometriaDisponible()).isTrue();
+
+        when(webauthnProperties.isEnabled()).thenReturn(false);
+        assertThat(service.me("op").biometriaDisponible()).isFalse();
+    }
+
+    @Test
+    @DisplayName("La huella viene desactivada si el .env no la activa (el cliente no la quiere por ahora)")
+    void huellaDesactivadaPorDefecto() {
+        assertThat(new WebauthnProperties().isEnabled()).isFalse();
+    }
+
+    @Test
     @DisplayName("Con la biometría desactivada en el servidor, nadie la tiene activa aunque tenga huella")
     void me_biometriaDesactivadaEnElServidor_noTieneBiometria() {
         when(webauthnProperties.isEnabled()).thenReturn(false);

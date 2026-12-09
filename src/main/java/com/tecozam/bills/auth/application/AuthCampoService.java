@@ -152,7 +152,8 @@ public class AuthCampoService {
                 u.getCreadoEn(),
                 // La App lo lee como «tiene huella en este servidor»: sin ella le ofrece activarla
                 webauthnProperties.isEnabled() && webauthnCredentialRepository.findActiveByUsuarioCampoId(u.getId()).isPresent(),
-                u.isPuedeEditarTickets());
+                u.isPuedeEditarTickets(),
+                webauthnProperties.isEnabled());
     }
 
     private String hashSha256(String input) {
