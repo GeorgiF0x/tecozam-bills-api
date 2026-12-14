@@ -72,7 +72,7 @@ public class TrabajadorService {
                 .filter(t -> palabras(t.getNombre()).stream().findFirst().filter(nombres.get(0)::equals).isPresent())
                 .filter(t -> apellidosSignificativos(t.getApellidos()).stream().anyMatch(suyos::contains))
                 .filter(t -> TrabajadorResolver.dniCompatible(dni, t.getDniNie()))
-                .filter(t -> !usuarioCampoRepository.existsByTrabajadorId(t.getId()))
+                .filter(t -> !usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(t.getId()))
                 .map(this::toDTO)
                 .toList();
     }

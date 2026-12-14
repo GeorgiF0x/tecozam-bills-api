@@ -21,5 +21,8 @@ public interface UsuarioCampoRepository extends JpaRepository<UsuarioCampo, Long
 
     boolean existsByTrabajadorId(Long trabajadorId);
 
+    /** Usuario de la App vigente en la ficha: uno borrado no la ocupa (recontratación). */
+    boolean existsByTrabajadorIdAndEliminadoEnIsNull(Long trabajadorId);
+
     List<UsuarioCampo> findByEliminadoEnIsNull();
 }

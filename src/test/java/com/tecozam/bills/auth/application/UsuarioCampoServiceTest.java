@@ -162,7 +162,7 @@ class UsuarioCampoServiceTest {
         ficha.setId(7L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
         when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
-        when(usuarioCampoRepository.existsByTrabajadorId(7L)).thenReturn(false);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(false);
         when(trabajadorRepository.save(any(Trabajador.class))).thenAnswer(inv -> inv.getArgument(0));
         when(passwordEncoder.encode("Espadas123")).thenReturn("hash");
         when(usuarioCampoRepository.save(any(UsuarioCampo.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -179,7 +179,7 @@ class UsuarioCampoServiceTest {
         ficha.setId(7L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
         when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
-        when(usuarioCampoRepository.existsByTrabajadorId(7L)).thenReturn(true);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(true);
 
         assertThatThrownBy(() -> service.crear(alta(7L)))
                 .isInstanceOf(DuplicateResourceException.class)
@@ -207,7 +207,7 @@ class UsuarioCampoServiceTest {
         ficha.setId(7L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
         when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
-        when(usuarioCampoRepository.existsByTrabajadorId(7L)).thenReturn(false);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.crear(new CrearUsuarioCampoRequest(
                 "jorge.espadas", "Espadas123", "Jorge", "Espadas", "22222222J", null, 7L)))

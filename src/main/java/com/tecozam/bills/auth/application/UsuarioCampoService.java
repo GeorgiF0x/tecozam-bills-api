@@ -229,7 +229,7 @@ public class UsuarioCampoService {
         Trabajador trabajador = trabajadorRepository.findById(trabajadorId)
                 .filter(t -> !t.isEliminado())
                 .orElseThrow(() -> new ResourceNotFoundException("Trabajador", trabajadorId));
-        if (usuarioCampoRepository.existsByTrabajadorId(trabajadorId)) {
+        if (usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(trabajadorId)) {
             throw new DuplicateResourceException("Ese trabajador ya tiene un usuario de la App.", "trabajadorId");
         }
         if (!TrabajadorResolver.dniCompatible(dni, trabajador.getDniNie())) {

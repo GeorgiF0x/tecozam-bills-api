@@ -34,8 +34,14 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - **S7. Actualización de seguridad de Next.js.** Pregunta: «¿La meto en la v1.0.24?». Respuesta del usuario: «Sí, en la v1.0.24 (Recomendado)». La web y la App pasan de Next.js 16.4.2 a 16.4.6.
 - **S8. Aviso de ficha parecida al dar de alta un operario de la App.** Caso real de Jorge Espadas: dos tarjetas asignadas que no le salen en la App, porque el alta del usuario creó una segunda ficha de trabajador (los apellidos no coincidían exactamente) y las tarjetas estaban en la del maestro. Propuesta: «¿Quieres que prepare para la próxima versión el aviso al dar de alta un usuario de la App cuando ya existe un trabajador con un nombre parecido?». Usuario: «lo podemos hacer apra esta aun no he enviado nada».
   - Al crear el operario, si el alta fuera a crear una ficha nueva y hay fichas parecidas, la web avisa y deja elegir entre «Usar esta ficha» y crear una nueva.
-  - Supuesto: «parecido» es el mismo primer nombre y al menos un apellido en común, sin distinguir mayúsculas ni tildes. Solo cuentan las fichas no borradas y sin usuario de la App.
-  - El backend acepta `trabajadorId` en el alta: enlaza esa ficha, con 409 si ya tiene usuario de la App y 404 si no existe o está borrada.
+  - Supuesto: «parecido» es el mismo primer nombre y al menos un apellido en común, sin distinguir mayúsculas ni tildes. Solo cuentan las fichas que cumplen las tres condiciones siguientes. Las inactivas salen, marcadas como «Ficha inactiva».
+    - no están borradas;
+    - no tienen un usuario de la App vigente (uno borrado no ocupa la ficha);
+    - no tienen otro DNI (decisión del 14/12, la misma regla del resolver).
+  - El backend acepta `trabajadorId` en el alta y enlaza esa ficha. Responde:
+    - 404 si no existe o está borrada;
+    - 409 si ya tiene un usuario de la App vigente;
+    - 400 si el DNI no coincide.
   - Si la comprobación falla (por ejemplo, contra un backend antiguo), el alta sigue como antes.
 - **S6. Entrega.** Versión 1.0.24 en los tres sitios: `app.version`, `WEB_VERSION` y `APP_VERSION`. Guía de actualización para Diego, con las migraciones que Flyway aplica solas, y novedades para el departamento.
 
@@ -130,3 +136,16 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - suite completa 743/743 contra SQL Server;
     - contra el backend y la web locales, `regresion-api` 42/42 (incluye `ficha-parecida.spec.ts`: aviso, enlace a la ficha del maestro, la tarjeta en mis-tarjetas y el 409) y `regresion-web` 54/54 (incluye los 5 casos del diálogo).
   - Guías: `NOVEDADES-2026-12-14` pasa a 3 páginas (punto 06 nuevo) y `GUIA-ACTUALIZACION-2026-12-14` lleva la tarjeta del aviso. No hay migración nueva.
+
+- **L11 (2026-12-14):** verificador independiente de T9, sin bloqueantes y con los cuatro puntos de S8 cumplidos. Avisos:
+  - **A1, arreglado:** un usuario borrado seguía ocupando la ficha, con un 409 falso al recontratar. Ahora `existsByTrabajadorIdAndEliminadoEnIsNull`. RED con el e2e contra el backend anterior, «la ficha vuelve a salir en el aviso».
+  - **A2, aceptado:** sin UNIQUE en `usuarios_campo.trabajador_id`, dos admins a la vez pueden enlazar la misma ficha. El resolver ya lo permitía.
+  - **A3:** S8 actualizada con la regla del DNI.
+  - **A4, arreglado:** las fichas inactivas se marcan en el aviso.
+  - **A5, fuera de S8:** `activar` y la importación masiva de usuarios siguen creando la ficha sin aviso.
+
+  Sondas incorporadas:
+  - `FichaParecidaProbeTest`, 6 tests;
+  - en `ficha-parecida.spec.ts` (api): el 403 sin token y con el token de un operario, y la recontratación.
+
+  GREEN: unitarios 8 + 10 + 6, `regresion-api` 42/42 y `regresion-web` 55/55 en local.

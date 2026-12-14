@@ -131,9 +131,9 @@ class TrabajadorServiceTest {
                 ficha(3, "Juan", "Espadas"),
                 ficha(4, "JORGE", "ESPADAS"),
                 ficha(5, "Jorge Luis", "de la Espada Espadas")));
-        when(usuarioCampoRepository.existsByTrabajadorId(1L)).thenReturn(false);
-        when(usuarioCampoRepository.existsByTrabajadorId(4L)).thenReturn(true);
-        when(usuarioCampoRepository.existsByTrabajadorId(5L)).thenReturn(false);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(1L)).thenReturn(false);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(4L)).thenReturn(true);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(5L)).thenReturn(false);
 
         assertThat(service.parecidos("jorge", "Espádas", null))
                 .extracting(TrabajadorDTO::id).containsExactly(1L, 5L);
@@ -167,7 +167,7 @@ class TrabajadorServiceTest {
         Trabajador mismoDni = ficha(2, "Jorge", "Espadas");
         mismoDni.setDniNie("22222222j");
         when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(otroDni, mismoDni));
-        when(usuarioCampoRepository.existsByTrabajadorId(2L)).thenReturn(false);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(2L)).thenReturn(false);
 
         assertThat(service.parecidos("Jorge", "Espadas", "22222222-J")).extracting(TrabajadorDTO::id).containsExactly(2L);
     }
