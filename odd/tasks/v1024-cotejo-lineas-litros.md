@@ -32,6 +32,11 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - Las operaciones enlazadas a una línea cuentan como usadas (exclusividad) y aparecen cotejadas en Operaciones.
   - Desvincular, y borrar o reimportar una factura, limpian también los enlaces de las líneas.
 - **S7. Actualización de seguridad de Next.js.** Pregunta: «¿La meto en la v1.0.24?». Respuesta del usuario: «Sí, en la v1.0.24 (Recomendado)». La web y la App pasan de Next.js 16.4.2 a 16.4.6.
+- **S8. Aviso de ficha parecida al dar de alta un operario de la App.** Caso real de Jorge Espadas: dos tarjetas asignadas que no le salen en la App, porque el alta del usuario creó una segunda ficha de trabajador (los apellidos no coincidían exactamente) y las tarjetas estaban en la del maestro. Propuesta: «¿Quieres que prepare para la próxima versión el aviso al dar de alta un usuario de la App cuando ya existe un trabajador con un nombre parecido?». Usuario: «lo podemos hacer apra esta aun no he enviado nada».
+  - Al crear el operario, si el alta fuera a crear una ficha nueva y hay fichas parecidas, la web avisa y deja elegir entre «Usar esta ficha» y crear una nueva.
+  - Supuesto: «parecido» es el mismo primer nombre y al menos un apellido en común, sin distinguir mayúsculas ni tildes. Solo cuentan las fichas no borradas y sin usuario de la App.
+  - El backend acepta `trabajadorId` en el alta: enlaza esa ficha, con 409 si ya tiene usuario de la App y 404 si no existe o está borrada.
+  - Si la comprobación falla (por ejemplo, contra un backend antiguo), el alta sigue como antes.
 - **S6. Entrega.** Versión 1.0.24 en los tres sitios: `app.version`, `WEB_VERSION` y `APP_VERSION`. Guía de actualización para Diego, con las migraciones que Flyway aplica solas, y novedades para el departamento.
 
 ## Tasks
@@ -44,6 +49,7 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T7 (S5, S1, web): corrección del bloqueante P1 y de los avisos P4 y P10 en el commit web 89182d3, con las sondas del verificador como regresión. Ruta: inline.
 - [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
 - [x] T5 (S6): versión, guía TBM-2026-026 y novedades del 14/12. Subido a main y a la demo: api 5df0f96, web b923a33 y PWA 94bc7c7. Contra la demo, las cinco baterías dan 185 en verde y 5 omitidas (huella, OCR real y datos que la demo no tiene). Ruta: inline; la guía, delegada.
+- [ ] T9 (S8): aviso de ficha parecida, con `GET /api/trabajadores/parecidos` y `trabajadorId` en el alta (api), el diálogo en «Nuevo operario» (web), tests y guías. Commits en `feat/v1024-ficha-parecida`: api 7773e46 y web 2956a92. Ruta: inline. Riesgo: ítem 2 (decide qué ficha, y con ella qué tarjetas y PIN, ve el operario), con verificador independiente y RDD.
 
 ## Log
 
@@ -113,3 +119,14 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - recorrido-web 63, con 1 omitida;
     - recorrido-app 20, con 4 omitidas.
   - Falta: que Diego actualice el backend del cliente y haga «Sync fork», y enviar las novedades al departamento.
+
+- **L9 (2026-12-14):** el usuario pide meter el aviso de ficha parecida en la v1.0.24: «lo podemos hacer apra esta aun no he enviado nada». Se abre S8 y T9; hay que rehacer la guía y las novedades antes de enviarlas.
+
+- **L10 (2026-12-14):** T9 implementada.
+  - Decisión añadida: el aviso no propone fichas con otro DNI, y el alta con `trabajadorId` rechaza un DNI distinto (400). Es la misma regla que ya aplicaba el resolver; `dniCompatible` se extrae de `porNombre`.
+  - RED: los tests unitarios no compilaban sin `parecidos` ni `trabajadorId`. El spec web contra la demo (código antiguo) da 3 fallos y 2 pasan. Los dos tests del DNI se escribieron junto con el arreglo, sin RED aparte.
+  - GREEN:
+    - TrabajadorServiceTest 8/8 y UsuarioCampoServiceTest 10/10;
+    - suite completa 743/743 contra SQL Server;
+    - contra el backend y la web locales, `regresion-api` 42/42 (incluye `ficha-parecida.spec.ts`: aviso, enlace a la ficha del maestro, la tarjeta en mis-tarjetas y el 409) y `regresion-web` 54/54 (incluye los 5 casos del diálogo).
+  - Guías: `NOVEDADES-2026-12-14` pasa a 3 páginas (punto 06 nuevo) y `GUIA-ACTUALIZACION-2026-12-14` lleva la tarjeta del aviso. No hay migración nueva.
