@@ -12,6 +12,7 @@ import com.tecozam.bills.factura.infrastructure.parser.FacturaParserFactory;
 import com.tecozam.bills.factura.infrastructure.persistence.FacturaRepository;
 import com.tecozam.bills.proveedor.domain.Proveedor;
 import com.tecozam.bills.proveedor.infrastructure.persistence.ProveedorRepository;
+import com.tecozam.bills.shared.domain.Textos;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
 import com.tecozam.bills.shared.infrastructure.exception.DuplicateResourceException;
 import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
@@ -143,7 +144,7 @@ public class FacturaService {
                 tr.setNumTarjeta(canonico);
                 Tarjeta tarjeta = tarjetaRepository.findByNumeroTarjeta(canonico)
                         .map(this::restaurarSiEliminada)
-                        .orElseGet(() -> crearTarjetaEnMaestro(canonico, tr.getAlias(), proveedor));
+                        .orElseGet(() -> crearTarjetaEnMaestro(canonico, tr, proveedor));
                 tr.setTarjeta(tarjeta);
                 tarjetasTocadas.add(tarjeta);
 
@@ -454,13 +455,22 @@ public class FacturaService {
         return tarjeta;
     }
 
-    private Tarjeta crearTarjetaEnMaestro(String numTarjeta, String alias, Proveedor proveedor) {
+    /**
+     * Se sigue creando sola para no bloquear el import, pero marcada para que la
+     * web avise y sugiera el trabajador por lo que trae su bloque de la factura
+     * (v1.0.24, caso real: Repsol cambio la 3606 de un operario por la 4141).
+     */
+    private Tarjeta crearTarjetaEnMaestro(String numTarjeta, TarjetaResumen tr, Proveedor proveedor) {
         log.info("[FacturaService] Creando nueva tarjeta en maestro: {}", numTarjeta);
+        String alias = Textos.recortar(tr.getAlias(), 100);
         Tarjeta tarjeta = Tarjeta.builder()
                 .numeroTarjeta(numTarjeta)
                 .alias(alias)
                 .proveedor(proveedor)
                 .activa(true)
+                .creadaDesdeFactura(true)
+                .aliasFactura(alias)
+                .conductorFactura(Textos.recortar(tr.getConductor(), 200))
                 .build();
         return tarjetaRepository.save(tarjeta);
     }

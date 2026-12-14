@@ -409,4 +409,160 @@ class TarjetaServiceTest {
         verify(tarjetaRepository).save(tarjeta);
         verify(tarjetaAsignacionRepository, never()).findActivaByTarjetaIdAndTrabajadorId(anyLong(), anyLong(), any());
     }
+
+    // ── Tarjetas nuevas creadas al importar una factura (v1.0.24, S3) ──────────
+
+    /** Caso real: Repsol cambio la 3606 de Tiago por la 4141 y la factura la creo sola. */
+    private Tarjeta tarjetaNuevaDeTiago() {
+        tarjeta.setCreadaDesdeFactura(true);
+        tarjeta.setAliasFactura("T.GOUVEIA");
+        tarjeta.setConductorFactura("TIAGO GOUVEIA");
+        return tarjeta;
+    }
+
+    private Trabajador tiago() {
+        Trabajador tiago = Trabajador.builder().nombre("TIAGO ANDRE").apellidos("GOUVEIA PEREIRA").build();
+        tiago.setId(7L);
+        return tiago;
+    }
+
+    private TarjetaAsignacion asignacionActiva(Tarjeta deTarjeta, Trabajador de) {
+        return TarjetaAsignacion.builder().tarjeta(deTarjeta).trabajador(de).fechaDesde(LocalDate.now().minusMonths(6)).build();
+    }
+
+    @Test
+    @DisplayName("una tarjeta creada desde factura lleva la marca, lo que traía la factura y el trabajador sugerido con la tarjeta que sustituye")
+    void findById_tarjetaNueva_sugiereTrabajadorYTarjetaAnterior() {
+        Trabajador tiago = tiago();
+        Tarjeta anterior = Tarjeta.builder().numeroTarjeta("708833651673606").proveedor(tarjeta.getProveedor()).build();
+        anterior.setId(3606L);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjetaNuevaDeTiago()));
+        when(trabajadorRepository.findByActivoTrueAndEliminadoEnIsNull()).thenReturn(List.of(tiago, trabajador));
+        when(tarjetaAsignacionRepository.findActivasByTrabajadorId(eq(7L), any()))
+                .thenReturn(List.of(asignacionActiva(anterior, tiago)));
+
+        TarjetaDTO dto = service.findById(10114L);
+
+        assertThat(dto.creadaDesdeFactura()).isTrue();
+        assertThat(dto.aliasFactura()).isEqualTo("T.GOUVEIA");
+        assertThat(dto.conductorFactura()).isEqualTo("TIAGO GOUVEIA");
+        assertThat(dto.sugerencia()).isNotNull();
+        assertThat(dto.sugerencia().trabajadorId()).isEqualTo(7L);
+        assertThat(dto.sugerencia().nombre()).isEqualTo("TIAGO ANDRE GOUVEIA PEREIRA");
+        assertThat(dto.sugerencia().motivo()).contains("TIAGO GOUVEIA");
+        assertThat(dto.sugerencia().tarjetaAnteriorId()).isEqualTo(3606L);
+        assertThat(dto.sugerencia().tarjetaAnteriorNumero()).isEqualTo("708833651673606");
+    }
+
+    @Test
+    @DisplayName("si el conductor no da ningún trabajador, prueba con el alias («T.GOUVEIA»)")
+    void findById_tarjetaNueva_sinConductor_sugierePorAlias() {
+        Tarjeta nueva = tarjetaNuevaDeTiago();
+        nueva.setConductorFactura(null);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(nueva));
+        when(trabajadorRepository.findByActivoTrueAndEliminadoEnIsNull()).thenReturn(List.of(tiago(), trabajador));
+
+        TarjetaDTO dto = service.findById(10114L);
+
+        assertThat(dto.sugerencia().trabajadorId()).isEqualTo(7L);
+        assertThat(dto.sugerencia().motivo()).contains("T.GOUVEIA");
+        assertThat(dto.sugerencia().tarjetaAnteriorId()).isNull();
+    }
+
+    @Test
+    @DisplayName("con dos trabajadores posibles no sugiere ninguno")
+    void findById_tarjetaNueva_dosCandidatos_sinSugerencia() {
+        Trabajador otroTiago = Trabajador.builder().nombre("Tiago").apellidos("Gouveia Santos").build();
+        otroTiago.setId(8L);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjetaNuevaDeTiago()));
+        when(trabajadorRepository.findByActivoTrueAndEliminadoEnIsNull()).thenReturn(List.of(tiago(), otroTiago));
+
+        assertThat(service.findById(10114L).sugerencia()).isNull();
+    }
+
+    @Test
+    @DisplayName("si la factura trae una matrícula, sugiere a quien tiene asignado ese vehículo")
+    void findById_tarjetaNueva_sugierePorMatricula() {
+        Tarjeta nueva = tarjetaNuevaDeTiago();
+        nueva.setAliasFactura("1234 ABC");
+        nueva.setConductorFactura(null);
+        Trabajador tiago = tiago();
+        com.tecozam.bills.vehiculo.domain.Vehiculo furgoneta = new com.tecozam.bills.vehiculo.domain.Vehiculo();
+        furgoneta.setId(55L);
+        furgoneta.setMatricula("1234-ABC");
+        Tarjeta otra = Tarjeta.builder().numeroTarjeta("111").proveedor(tarjeta.getProveedor()).build();
+        otra.setId(1L);
+        TarjetaAsignacion conVehiculo = asignacionActiva(otra, tiago);
+        conVehiculo.setVehiculo(furgoneta);
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(nueva));
+        when(trabajadorRepository.findByActivoTrueAndEliminadoEnIsNull()).thenReturn(List.of(tiago));
+        when(vehiculoRepository.findActivosPorMatriculaNormalizada("1234ABC")).thenReturn(List.of(furgoneta));
+        when(tarjetaAsignacionRepository.findActivasByVehiculoId(eq(55L), any())).thenReturn(List.of(conVehiculo));
+
+        TarjetaDTO dto = service.findById(10114L);
+
+        assertThat(dto.sugerencia().trabajadorId()).isEqualTo(7L);
+        assertThat(dto.sugerencia().motivo()).contains("1234 ABC");
+    }
+
+    @Test
+    @DisplayName("una tarjeta que no viene de una factura no lleva marca ni sugerencia, y no carga los trabajadores")
+    void findById_tarjetaNormal_sinMarcaNiSugerencia() {
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjeta));
+
+        TarjetaDTO dto = service.findById(10114L);
+
+        assertThat(dto.creadaDesdeFactura()).isFalse();
+        assertThat(dto.sugerencia()).isNull();
+        verify(trabajadorRepository, never()).findByActivoTrueAndEliminadoEnIsNull();
+    }
+
+    @Test
+    @DisplayName("findNuevas devuelve las tarjetas marcadas y no borradas, para el aviso de la web")
+    void findNuevas_listaLasMarcadas() {
+        when(tarjetaRepository.findByCreadaDesdeFacturaTrueAndEliminadoEnIsNull()).thenReturn(List.of(tarjetaNuevaDeTiago()));
+        when(trabajadorRepository.findByActivoTrueAndEliminadoEnIsNull()).thenReturn(List.of(tiago()));
+
+        List<TarjetaDTO> nuevas = service.findNuevas();
+
+        assertThat(nuevas).extracting(TarjetaDTO::id).containsExactly(10114L);
+        assertThat(nuevas.get(0).sugerencia().trabajadorId()).isEqualTo(7L);
+    }
+
+    @Test
+    @DisplayName("marcarRevisada quita la marca y conserva lo que traía la factura")
+    void marcarRevisada_quitaLaMarca() {
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjetaNuevaDeTiago()));
+        when(tarjetaRepository.save(any(Tarjeta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TarjetaDTO dto = service.marcarRevisada(10114L);
+
+        assertThat(tarjeta.isCreadaDesdeFactura()).isFalse();
+        assertThat(dto.creadaDesdeFactura()).isFalse();
+        assertThat(dto.sugerencia()).isNull();
+        assertThat(dto.conductorFactura()).isEqualTo("TIAGO GOUVEIA");
+        verify(tarjetaRepository).save(tarjeta);
+    }
+
+    @Test
+    @DisplayName("marcarRevisada de una tarjeta que no existe: 404")
+    void marcarRevisada_inexistente_404() {
+        when(tarjetaRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.marcarRevisada(1L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("asignar una tarjeta nueva a un trabajador también le quita la marca")
+    void asignar_tarjetaNueva_quitaLaMarca() {
+        when(tarjetaRepository.findById(10114L)).thenReturn(Optional.of(tarjetaNuevaDeTiago()));
+        when(trabajadorRepository.findById(2L)).thenReturn(Optional.of(trabajador));
+        when(tarjetaRepository.save(any(Tarjeta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TarjetaDTO dto = service.asignar(10114L, new AsignarTarjetaRequest(2L, null, LocalDate.now(), null));
+
+        assertThat(tarjeta.isCreadaDesdeFactura()).isFalse();
+        assertThat(dto.creadaDesdeFactura()).isFalse();
+        assertThat(dto.estado()).isEqualTo("PRESTADO");
+    }
 }

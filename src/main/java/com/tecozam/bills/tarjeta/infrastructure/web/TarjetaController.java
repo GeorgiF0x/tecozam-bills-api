@@ -22,6 +22,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -52,6 +53,20 @@ public class TarjetaController {
     @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public TarjetaDTO findById(@PathVariable Long id) {
         return tarjetaService.findById(id);
+    }
+
+    @GetMapping("/nuevas")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR')")
+    @Operation(summary = "Tarjetas nuevas", description = "Tarjetas creadas al importar una factura que nadie ha revisado ni asignado, con el trabajador sugerido. El aviso de la web.")
+    public List<TarjetaDTO> findNuevas() {
+        return tarjetaService.findNuevas();
+    }
+
+    @PatchMapping("/{id}/revisada")
+    @PreAuthorize("hasAnyRole('ADMIN','GESTOR')")
+    @Operation(summary = "Marcar tarjeta nueva como revisada", description = "Quita el aviso de una tarjeta creada al importar una factura. Asignarla también lo quita.")
+    public TarjetaDTO marcarRevisada(@PathVariable Long id) {
+        return tarjetaService.marcarRevisada(id);
     }
 
     @PostMapping

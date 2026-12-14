@@ -11,5 +11,11 @@ public record TarjetaDTO(
         String estado,
         boolean activa,
         LocalDateTime creadoEn,
-        TarjetaAsignacionDTO asignacionActual
+        TarjetaAsignacionDTO asignacionActual,
+        // Tarjeta creada al importar una factura, pendiente de revisar o asignar (v1.0.24)
+        boolean creadaDesdeFactura,
+        String aliasFactura,
+        String conductorFactura,
+        // Solo en las marcadas y con un candidato claro; si no, null
+        SugerenciaTrabajadorDTO sugerencia
 ) {}
