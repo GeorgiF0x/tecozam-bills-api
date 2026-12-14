@@ -43,6 +43,13 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - 409 si ya tiene un usuario de la App vigente;
     - 400 si el DNI no coincide.
   - Si la comprobación falla (por ejemplo, contra un backend antiguo), el alta sigue como antes.
+- **S9. Aviso de ficha parecida también en la importación masiva de usuarios.** Usuario, sobre los huecos que quedaban: «- La importación masiva de usuarios sigue creando fichas sin este aviso. ... son huecos que podemos cubrir asique hagamoslo».
+  - Supuesto: la importación (Excel o PDF con IA) no se para. Cuando una fila de operario de la App crea una ficha nueva y ya hay fichas parecidas (la regla de S8), el usuario se crea igual y el informe lo avisa. El aviso nombra la ficha nueva y las parecidas, e indica que se fusionen en Datos maestros, Trabajadores si son la misma persona.
+  - Lo enseñan los dos diálogos de importación. Contra un backend sin avisos, los diálogos siguen como antes.
+- **S10. Una ficha, un usuario de la App vigente, también con dos admins a la vez.** Usuario: «- Si dos administradores enlazan la misma ficha a la vez, la base de datos no lo impide. Es muy improbable y antes ya podía pasar.  son huecos que podemos cubrir asique hagamoslo».
+  - El alta bloquea la fila de la ficha en la base de datos antes de comprobar si ya tiene usuario, y la mantiene bloqueada hasta el final de la transacción. Si llegan dos altas a la vez sobre la misma ficha, la segunda espera y recibe 409 (con la ficha elegida).
+  - Supuesto: si el alta normal, sin elegir ficha, encuentra por nombre exacto una ficha que ya tiene un usuario de la App vigente, crea una ficha nueva en vez de compartirla. Antes la compartía, y cada operario veía las tarjetas y el PIN del otro. Vale para el alta web, para la importación y para `activar`.
+  - Sin migración ni índice único: en la base de datos del cliente puede haber ya fichas compartidas, y la migración no podría crear el índice.
 - **S6. Entrega.** Versión 1.0.24 en los tres sitios: `app.version`, `WEB_VERSION` y `APP_VERSION`. Guía de actualización para Diego, con las migraciones que Flyway aplica solas, y novedades para el departamento.
 
 ## Tasks
@@ -56,6 +63,8 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
 - [x] T5 (S6): versión, guía TBM-2026-026 y novedades del 14/12. Subido a main y a la demo: api 5df0f96, web b923a33 y PWA 94bc7c7. Contra la demo, las cinco baterías dan 185 en verde y 5 omitidas (huella, OCR real y datos que la demo no tiene). Ruta: inline; la guía, delegada.
 - [x] T9 (S8): aviso de ficha parecida, con `GET /api/trabajadores/parecidos` y `trabajadorId` en el alta (api), el diálogo en «Nuevo operario» (web), tests y guías. Commits en `feat/v1024-ficha-parecida`: api 7773e46, 9d56045 y 09c05e9; web 2956a92 y 95cf3ac. Ruta: inline. Riesgo: ítem 2 (decide qué ficha, y con ella qué tarjetas y PIN, ve el operario), con verificador independiente y RDD. En main y en la demo: api 8760f43 y web 95cf3ac.
+- [ ] T10 (S10): bloqueo de la ficha en el alta y ficha nueva si la encontrada ya tiene usuario (api). Commit api 4681946. Ruta: inline. Riesgo: ítems 2 y 4 (qué ficha ve el operario; concurrencia).
+- [ ] T11 (S9): avisos en el informe de la importación de usuarios (api y web) y guías. Commits: api 6bb462c y web 4319669, en `feat/v1024-huecos-ficha`. Ruta: inline.
 
 ## Log
 
@@ -165,3 +174,19 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - recorrido-app 20, con 4 omitidas.
 
   Falta que Diego actualice el backend y haga «Sync fork», y enviar las novedades (ya con el punto 06) al departamento.
+
+- **L14 (2026-12-14):** el usuario pide cubrir los dos huecos que quedaban: «- La importación masiva de usuarios sigue creando fichas sin este aviso. - Si dos administradores enlazan la misma ficha a la vez, la base de datos no lo impide. Es muy improbable y antes ya podía pasar.  son huecos que podemos cubrir asique hagamoslo». Se abren S9, S10, T10 y T11.
+  - Decisión: bloqueo de fila en vez de índice único, por los datos que ya pueda tener el cliente.
+  - La fusión de fichas ya impide dos cuentas en la ficha que se queda (`validarConflictoUsuario`).
+
+- **L15 (2026-12-14):** T10 y T11 implementadas.
+  - **RED:**
+    - los unitarios no compilaban sin `findByIdBloqueando`, `crearNuevo` ni `avisos`;
+    - `AltaUsuarioCampoConcurrenteIT` sobre el código de main falla en «mismo nombre», porque la segunda alta compartía la ficha;
+    - el e2e de API «un segundo operario con el mismo nombre exacto» falla contra la demo, que aún tiene el código anterior;
+    - el bloque de avisos de la web falla contra la demo.
+  - **Límite del IT:** el caso «ficha elegida» ya pasaba con el código anterior, porque SQL Server bloquea la lectura sobre el insert sin confirmar. La carrera exacta, en la que las dos comprueban antes de insertar, la fija el test unitario de orden: primero el bloqueo, después la comprobación y por último el guardado.
+  - **GREEN:**
+    - suite del backend 756/756 contra SQL Server, con `AltaUsuarioCampoConcurrenteIT` 2/2 y el aviso nuevo de `UsuarioImportServiceIT`;
+    - `ficha-parecida.spec.ts` (web) 8/8 en local.
+  - **Guías:** el punto 06 de las NOVEDADES y la tarjeta de la guía amplían el aviso, y caben en sus páginas.
