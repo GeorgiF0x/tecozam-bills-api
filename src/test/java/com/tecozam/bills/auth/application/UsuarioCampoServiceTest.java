@@ -2,11 +2,16 @@ package com.tecozam.bills.auth.application;
 
 import com.tecozam.bills.auditoria.infrastructure.persistence.PinAccesoEventoRepository;
 import com.tecozam.bills.auth.domain.UsuarioCampo;
+import com.tecozam.bills.auth.dto.CrearUsuarioCampoRequest;
 import com.tecozam.bills.auth.dto.EditarUsuarioCampoRequest;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
 import com.tecozam.bills.shared.domain.enums.EstadoRegistro;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
+import com.tecozam.bills.shared.infrastructure.exception.DuplicateResourceException;
+import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException;
 import com.tecozam.bills.trabajador.application.TrabajadorResolver;
+import com.tecozam.bills.trabajador.domain.OrigenTrabajador;
+import com.tecozam.bills.trabajador.domain.Trabajador;
 import com.tecozam.bills.trabajador.infrastructure.persistence.TrabajadorRepository;
 import com.tecozam.bills.webauthn.infrastructure.persistence.WebauthnCredentialRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -143,5 +148,71 @@ class UsuarioCampoServiceTest {
         service.editar(605L, new EditarUsuarioCampoRequest(null, null, null, null, false));
 
         assertThat(usuario.isPuedeEditarTickets()).isFalse();
+    }
+
+    private static CrearUsuarioCampoRequest alta(Long trabajadorId) {
+        return new CrearUsuarioCampoRequest("jorge.espadas", "Espadas123", "Jorge", "Espadas", null, null, trabajadorId);
+    }
+
+    @Test
+    @DisplayName("crear con trabajadorId enlaza esa ficha y no crea otra")
+    void crear_conTrabajadorId_enlazaEsaFicha() {
+        Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas Ruiz")
+                .origen(OrigenTrabajador.IMPORTACION).activo(true).build();
+        ficha.setId(7L);
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(usuarioCampoRepository.existsByTrabajadorId(7L)).thenReturn(false);
+        when(trabajadorRepository.save(any(Trabajador.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(passwordEncoder.encode("Espadas123")).thenReturn("hash");
+        when(usuarioCampoRepository.save(any(UsuarioCampo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.crear(alta(7L)).trabajadorId()).isEqualTo(7L);
+        assertThat(ficha.getOrigen()).isEqualTo(OrigenTrabajador.CAMPO);
+        verify(trabajadorResolver, never()).resolver(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("crear con trabajadorId que ya tiene usuario de la App da 409 y no guarda")
+    void crear_conTrabajadorIdConUsuario_conflicto() {
+        Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas").activo(true).build();
+        ficha.setId(7L);
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(usuarioCampoRepository.existsByTrabajadorId(7L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.crear(alta(7L)))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessageContaining("ya tiene un usuario de la App");
+        verify(usuarioCampoRepository, never()).save(any(UsuarioCampo.class));
+    }
+
+    @Test
+    @DisplayName("crear con trabajadorId borrado o inexistente da 404")
+    void crear_conTrabajadorIdBorrado_noEncontrado() {
+        Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas").activo(true).build();
+        ficha.setId(7L);
+        ficha.softDelete();
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+
+        assertThatThrownBy(() -> service.crear(alta(7L))).isInstanceOf(ResourceNotFoundException.class);
+        verify(usuarioCampoRepository, never()).save(any(UsuarioCampo.class));
+    }
+
+    @Test
+    @DisplayName("crear con trabajadorId de una ficha con otro DNI da 400 y no guarda")
+    void crear_conTrabajadorIdOtroDni_rechaza() {
+        Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas").dniNie("11111111H").activo(true).build();
+        ficha.setId(7L);
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(usuarioCampoRepository.existsByTrabajadorId(7L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.crear(new CrearUsuarioCampoRequest(
+                "jorge.espadas", "Espadas123", "Jorge", "Espadas", "22222222J", null, 7L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("El DNI no coincide");
+        verify(usuarioCampoRepository, never()).save(any(UsuarioCampo.class));
     }
 }

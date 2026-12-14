@@ -60,12 +60,14 @@ public class UsuarioCampoService {
             throw new DuplicateResourceException("UsuarioCampo", "username", req.username());
         }
 
-        Trabajador trabajador = trabajadorResolver.resolver(
-                req.nombre(),
-                req.apellidos() != null ? req.apellidos() : "",
-                null,
-                req.dni(),
-                OrigenTrabajador.CAMPO);
+        Trabajador trabajador = req.trabajadorId() != null
+                ? fichaElegida(req.trabajadorId(), req.dni())
+                : trabajadorResolver.resolver(
+                        req.nombre(),
+                        req.apellidos() != null ? req.apellidos() : "",
+                        null,
+                        req.dni(),
+                        OrigenTrabajador.CAMPO);
         // Si reusamos un trabajador previo cuyo origen era IMPORTACION pero ahora
         // se promociona a usuario de campo, marcamos su origen como CAMPO para
         // reflejar que la persona ya tiene cuenta operativa.
@@ -220,6 +222,20 @@ public class UsuarioCampoService {
     private boolean tieneHistorial(Long usuarioId) {
         return webauthnCredentialRepository.existsByUsuarioCampoId(usuarioId)
                 || pinAccesoEventoRepository.existsByUsuarioCampoId(usuarioId);
+    }
+
+    /** La ficha elegida en el aviso de «ficha parecida»: existente, no borrada, sin usuario de la App y sin otro DNI. */
+    private Trabajador fichaElegida(Long trabajadorId, String dni) {
+        Trabajador trabajador = trabajadorRepository.findById(trabajadorId)
+                .filter(t -> !t.isEliminado())
+                .orElseThrow(() -> new ResourceNotFoundException("Trabajador", trabajadorId));
+        if (usuarioCampoRepository.existsByTrabajadorId(trabajadorId)) {
+            throw new DuplicateResourceException("Ese trabajador ya tiene un usuario de la App.", "trabajadorId");
+        }
+        if (!TrabajadorResolver.dniCompatible(dni, trabajador.getDniNie())) {
+            throw new BusinessException("El DNI no coincide con el de esa ficha de trabajador.", "dni");
+        }
+        return trabajador;
     }
 
     private UsuarioCampo findOrThrow(Long id) {

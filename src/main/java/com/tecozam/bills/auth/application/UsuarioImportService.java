@@ -110,7 +110,7 @@ public class UsuarioImportService {
         } else {
             usuarioCampoService.crear(new CrearUsuarioCampoRequest(
                     fila.username(), fila.password(), fila.nombre(),
-                    blankToNull(fila.apellidos()), blankToNull(fila.dni()), blankToNull(fila.telefono())));
+                    blankToNull(fila.apellidos()), blankToNull(fila.dni()), blankToNull(fila.telefono()), null));
         }
     }
 

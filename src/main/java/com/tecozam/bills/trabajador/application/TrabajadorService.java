@@ -20,7 +20,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -35,6 +40,9 @@ public class TrabajadorService {
     private final PrestamoRepository prestamoRepository;
     private final TarjetaAsignacionRepository tarjetaAsignacionRepository;
     private final TicketRepository ticketRepository;
+    private final TrabajadorResolver trabajadorResolver;
+
+    private static final Set<String> PARTICULAS = Set.of("de", "del", "la", "las", "los", "y", "e", "da", "do", "das", "dos");
 
     @Transactional(readOnly = true)
     public List<TrabajadorDTO> findAll(boolean soloActivos) {
@@ -45,6 +53,38 @@ public class TrabajadorService {
         return trabajadores.stream()
                 .map(this::toDTO)
                 .toList();
+    }
+
+    /**
+     * Fichas no borradas y sin usuario de la App con el mismo primer nombre y algún
+     * apellido en común, sin tildes ni mayúsculas, y sin otro DNI. Vacío si el alta ya reutilizaría
+     * una ficha: solo se avisa cuando se iba a crear otra (caso Jorge Espadas).
+     */
+    @Transactional(readOnly = true)
+    public List<TrabajadorDTO> parecidos(String nombre, String apellidos, String dni) {
+        List<String> nombres = palabras(nombre);
+        Set<String> suyos = apellidosSignificativos(apellidos);
+        if (nombres.isEmpty() || suyos.isEmpty()
+                || trabajadorResolver.buscar(nombre, apellidos, null, dni).isPresent()) {
+            return List.of();
+        }
+        return trabajadorRepository.findByEliminadoEnIsNull().stream()
+                .filter(t -> palabras(t.getNombre()).stream().findFirst().filter(nombres.get(0)::equals).isPresent())
+                .filter(t -> apellidosSignificativos(t.getApellidos()).stream().anyMatch(suyos::contains))
+                .filter(t -> TrabajadorResolver.dniCompatible(dni, t.getDniNie()))
+                .filter(t -> !usuarioCampoRepository.existsByTrabajadorId(t.getId()))
+                .map(this::toDTO)
+                .toList();
+    }
+
+    private static List<String> palabras(String s) {
+        if (s == null) return List.of();
+        String plano = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        return Arrays.stream(plano.split("[^a-z0-9]+")).filter(p -> !p.isEmpty()).toList();
+    }
+
+    private static Set<String> apellidosSignificativos(String apellidos) {
+        return palabras(apellidos).stream().filter(p -> !PARTICULAS.contains(p)).collect(Collectors.toSet());
     }
 
     @Transactional(readOnly = true)

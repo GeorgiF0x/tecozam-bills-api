@@ -40,6 +40,14 @@ public class TrabajadorController {
         return trabajadorService.findAll(activo);
     }
 
+    @GetMapping("/parecidos")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<TrabajadorDTO> parecidos(@RequestParam String nombre,
+                                         @RequestParam(required = false) String apellidos,
+                                         @RequestParam(required = false) String dni) {
+        return trabajadorService.parecidos(nombre, apellidos, dni);
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','GESTOR','CONSULTA')")
     public TrabajadorDTO findById(@PathVariable Long id) {

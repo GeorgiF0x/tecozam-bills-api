@@ -112,9 +112,13 @@ public class TrabajadorResolver {
         return trabajadorRepository
                 .findByNombreIgnoreCaseAndApellidosIgnoreCaseAndEliminadoEnIsNull(safe(nombre), safe(apellidos))
                 .stream()
-                .filter(t -> dni == null || t.getDniNie() == null || t.getDniNie().isBlank()
-                        || normalizarDni(t.getDniNie()).equals(normalizarDni(dni)))
+                .filter(t -> dniCompatible(dni, t.getDniNie()))
                 .findFirst();
+    }
+
+    /** Pueden ser la misma persona: el mismo DNI, o alguno de los dos sin DNI. */
+    public static boolean dniCompatible(String a, String b) {
+        return a == null || a.isBlank() || b == null || b.isBlank() || normalizarDni(a).equals(normalizarDni(b));
     }
 
     /** «12345678-A» y «12345678a» son el mismo DNI: sin separadores y en mayusculas. */

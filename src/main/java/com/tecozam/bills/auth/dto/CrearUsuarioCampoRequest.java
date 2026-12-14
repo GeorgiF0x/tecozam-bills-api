@@ -27,6 +27,9 @@ public record CrearUsuarioCampoRequest(
         String dni,
 
         @Size(max = 20)
-        String telefono
+        String telefono,
+
+        // Ficha elegida en el aviso de «ficha parecida»; null = buscar o crear por nombre.
+        Long trabajadorId
 ) {
 }

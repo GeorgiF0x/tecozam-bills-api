@@ -9,6 +9,7 @@ import com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundExcepti
 import com.tecozam.bills.tarjeta.infrastructure.persistence.TarjetaAsignacionRepository;
 import com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository;
 import com.tecozam.bills.trabajador.domain.Trabajador;
+import com.tecozam.bills.trabajador.dto.TrabajadorDTO;
 import com.tecozam.bills.trabajador.infrastructure.persistence.TrabajadorRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ class TrabajadorServiceTest {
     @Mock PrestamoRepository prestamoRepository;
     @Mock TarjetaAsignacionRepository tarjetaAsignacionRepository;
     @Mock TicketRepository ticketRepository;
+    @Mock TrabajadorResolver trabajadorResolver;
 
     TrabajadorService service;
 
@@ -45,7 +47,8 @@ class TrabajadorServiceTest {
     @BeforeEach
     void setUp() {
         service = new TrabajadorService(trabajadorRepository, usuarioRepository, usuarioCampoRepository,
-                usuarioOficinaRepository, prestamoRepository, tarjetaAsignacionRepository, ticketRepository);
+                usuarioOficinaRepository, prestamoRepository, tarjetaAsignacionRepository, ticketRepository,
+                trabajadorResolver);
 
         trabajador = Trabajador.builder()
                 .nombre("Georgi")
@@ -110,5 +113,62 @@ class TrabajadorServiceTest {
 
         assertThatThrownBy(() -> service.eliminarMasivo(List.of(20114L, 999L), false))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private static Trabajador ficha(long id, String nombre, String apellidos) {
+        Trabajador t = Trabajador.builder().nombre(nombre).apellidos(apellidos).activo(true).build();
+        t.setId(id);
+        return t;
+    }
+
+    @Test
+    @DisplayName("parecidos: mismo nombre y un apellido en comun, sin tildes ni mayusculas, solo fichas sin usuario de la App")
+    void parecidos_mismoNombreYUnApellidoComun() {
+        when(trabajadorResolver.buscar("jorge", "Espádas", null, null)).thenReturn(Optional.empty());
+        when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(
+                ficha(1, "Jorge", "Espadas Ruiz"),
+                ficha(2, "Jorge", "Pérez"),
+                ficha(3, "Juan", "Espadas"),
+                ficha(4, "JORGE", "ESPADAS"),
+                ficha(5, "Jorge Luis", "de la Espada Espadas")));
+        when(usuarioCampoRepository.existsByTrabajadorId(1L)).thenReturn(false);
+        when(usuarioCampoRepository.existsByTrabajadorId(4L)).thenReturn(true);
+        when(usuarioCampoRepository.existsByTrabajadorId(5L)).thenReturn(false);
+
+        assertThat(service.parecidos("jorge", "Espádas", null))
+                .extracting(TrabajadorDTO::id).containsExactly(1L, 5L);
+    }
+
+    @Test
+    @DisplayName("parecidos: vacio si el alta ya reutilizaria una ficha (no se crea ninguna nueva)")
+    void parecidos_vacioSiElAltaReutilizaUnaFicha() {
+        when(trabajadorResolver.buscar("Jorge", "Espadas", null, "1A"))
+                .thenReturn(Optional.of(ficha(9, "Jorge", "Espadas")));
+
+        assertThat(service.parecidos("Jorge", "Espadas", "1A")).isEmpty();
+        verify(trabajadorRepository, never()).findByEliminadoEnIsNull();
+    }
+
+    @Test
+    @DisplayName("parecidos: las particulas (de, la, del) no cuentan como apellido en comun")
+    void parecidos_particulasNoCuentan() {
+        when(trabajadorResolver.buscar("Ana", "de la Torre", null, null)).thenReturn(Optional.empty());
+        when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(ficha(1, "Ana", "de la Fuente")));
+
+        assertThat(service.parecidos("Ana", "de la Torre", null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("parecidos: una ficha con otro DNI es otra persona y no sale")
+    void parecidos_otroDniNoSale() {
+        when(trabajadorResolver.buscar("Jorge", "Espadas", null, "22222222-J")).thenReturn(Optional.empty());
+        Trabajador otroDni = ficha(1, "Jorge", "Espadas Ruiz");
+        otroDni.setDniNie("11111111H");
+        Trabajador mismoDni = ficha(2, "Jorge", "Espadas");
+        mismoDni.setDniNie("22222222j");
+        when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(otroDni, mismoDni));
+        when(usuarioCampoRepository.existsByTrabajadorId(2L)).thenReturn(false);
+
+        assertThat(service.parecidos("Jorge", "Espadas", "22222222-J")).extracting(TrabajadorDTO::id).containsExactly(2L);
     }
 }
