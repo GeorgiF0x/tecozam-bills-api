@@ -43,7 +43,7 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T6 (S2, S5, backend): corrección de los bloqueantes del verificador, en 4c2a6d2 (B1–B3, A1, A5) y 02f1195 (N1, N2, V1–V3). Suite 735/735, `regresion-api` 41/41 contra el backend local en 4c2a6d2 y recheck final sin bloqueantes. Ruta: delegada (Writer trigger a). Riesgo: ítem 3.
 - [x] T7 (S5, S1, web): corrección del bloqueante P1 y de los avisos P4 y P10 en el commit web 89182d3, con las sondas del verificador como regresión. Ruta: inline.
 - [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
-- [ ] T5 (S6): versión (hecha), guía y novedades (hechas), merge a main, subida a la demo y baterías contra ella. Ruta: inline; la guía, delegada.
+- [x] T5 (S6): versión, guía TBM-2026-026 y novedades del 14/12. Subido a main y a la demo: api 5df0f96, web b923a33 y PWA 94bc7c7. Contra la demo, las cinco baterías dan 185 en verde y 5 omitidas (huella, OCR real y datos que la demo no tiene). Ruta: inline; la guía, delegada.
 
 ## Log
 
@@ -104,3 +104,12 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - API en 4 tramos (A 6d61ef7..8ba6187, B1 cdba00e..ef71667, B2 ef71667..41d5000, D bd76302..02f1195), con consentimiento.
   - La guía TBM-2026-026 y las novedades del 14/12 están en `GUIAS/`. `npm audit` queda limpio de Next.js; siguen `cross-spawn` (crítica, Windows) y `zod` (alta), transitivas y fuera del alcance.
 
+- **L8 (2026-12-14):** entrega en la demo.
+  - El usuario contestó «Sí, súbelo a la demo».
+  - Baterías contra la demo:
+    - regresion-api 41/41;
+    - regresion-web 49/49;
+    - regresion-app 12/12;
+    - recorrido-web 63, con 1 omitida;
+    - recorrido-app 20, con 4 omitidas.
+  - Falta: que Diego actualice el backend del cliente y haga «Sync fork», y enviar las novedades al departamento.
