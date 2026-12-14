@@ -217,3 +217,10 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - recorrido-web 63, con 1 omitida;
     - recorrido-app 20, con 4 omitidas.
   - Las guías de `GUIAS/` ya lo incluyen.
+
+- **L19 (2026-12-14):** el usuario pide que W2 conste en las guías: «en las guias si , que lo tengan en cuenta y en la del departamento tambien para que lo sepan».
+  - La guía de Diego lleva una nota en la página 3 y las NOVEDADES un párrafo en la página 3. Dicen tres cosas:
+    - mientras dura una importación de usuarios desde Excel, el alta manual de un operario en una ficha que reutiliza espera unos segundos;
+    - no conviene lanzar dos importaciones a la vez, porque muy de vez en cuando una puede fallar;
+    - si falla, se repite, y los ya creados salen como «Ya existían».
+  - Comprobado en el código antes de escribirlo: la importación desde Excel es una sola transacción (si falla, no guarda nada), mientras que la de PDF guarda fila a fila. En los dos casos repetirla no duplica, porque `existeYa` va por username.
