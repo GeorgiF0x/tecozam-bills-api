@@ -93,4 +93,35 @@ class TicketLineaPlausibilidadValidatorTest {
 
         assertThat(avisos).isEmpty();
     }
+
+    // ── v1.0.24, S4: comprobación de OCR más estricta ──
+
+    private LineaOcrDTO lineaDe(String producto, String litros, String precioLitro, String importe) {
+        return new LineaOcrDTO(0, "ESTACION A", LocalDateTime.now(), producto, null, "1234ABC", null,
+                new BigDecimal(litros), new BigDecimal(precioLitro), new BigDecimal(importe));
+    }
+
+    @Test
+    void unDigitoMalLeidoDeUnDosPorCientoAvisa() {
+        // 20,00 × 1,750 = 35,00; el OCR leyó 35,70 (2 %): antes pasaba con el 15 %
+        assertThat(validator.validar(List.of(lineaDe("GASOLEO", "20.00", "1.750", "35.70")), TipoGasto.COMBUSTIBLE))
+                .anyMatch(a -> a.contains("no cuadra con litros"));
+    }
+
+    @Test
+    void elRedondeoDeCentimosNoAvisa() {
+        // 37,52 × 1,859 = 69,7497; y 2,00 × 1,50 = 3,00 frente a 3,08 (2,7 %, pero solo 0,08 €)
+        assertThat(validator.validar(List.of(lineaDe("GASOLEO A", "37.52", "1.859", "69.75")), TipoGasto.COMBUSTIBLE))
+                .isEmpty();
+        assertThat(validator.validar(List.of(lineaDe("GASOLEO A", "2.00", "1.500", "3.08")), TipoGasto.COMBUSTIBLE))
+                .isEmpty();
+    }
+
+    @Test
+    void adBluePorUnidadesNoAvisaDePrecioPorLitro() {
+        assertThat(validator.validar(List.of(lineaDe("ECO BLUE", "1.00", "18.00", "18.00")), TipoGasto.COMBUSTIBLE))
+                .isEmpty();
+        assertThat(validator.validar(List.of(lineaDe("ADBLUE GARRAFA 10L", "2.00", "15.50", "31.00")), TipoGasto.COMBUSTIBLE))
+                .isEmpty();
+    }
 }

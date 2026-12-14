@@ -10,10 +10,23 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface OperacionRepository extends JpaRepository<Operacion, Long> {
+
+    /**
+     * Exclusividad del cotejo: la operacion no esta vinculada a otro ticket activo,
+     * ni entera ni a una de sus lineas (v1.0.24, S5). Las del propio ticket
+     * ({@code :ticketId}) si valen: al re-cotejarlo tiene que poder volver a elegirlas.
+     */
+    String LIBRE_PARA_EL_TICKET =
+            "NOT EXISTS (SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL " +
+            "AND (:ticketId IS NULL OR t.id <> :ticketId)) " +
+            "AND NOT EXISTS (SELECT 1 FROM TicketLinea l WHERE l.operacionCotejada = o AND l.ticket.eliminadoEn IS NULL " +
+            "AND (:ticketId IS NULL OR l.ticket.id <> :ticketId))";
 
     /** Devuelve el rango de fechas disponible: [min, max] o null si no hay datos */
     @Query("SELECT MIN(o.fechaHora), MAX(o.fechaHora) FROM Operacion o WHERE o.fechaHora IS NOT NULL")
@@ -74,11 +87,12 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             "WHERE o.fechaHora BETWEEN :desde AND :hasta " +
             "AND o.tarjetaResumen.numTarjeta LIKE %:ultimos4 " +
             "AND o.factura.requiereRevisionManual = false " +
-            "AND NOT EXISTS (SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL)")
+            "AND " + LIBRE_PARA_EL_TICKET)
     List<Operacion> findParaCotejoConTarjeta(
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
-            @Param("ultimos4") String ultimos4
+            @Param("ultimos4") String ultimos4,
+            @Param("ticketId") Long ticketId
     );
 
     /**
@@ -97,11 +111,12 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             "WHERE o.fechaHora BETWEEN :desde AND :hasta " +
             "AND o.tarjetaResumen.numTarjeta = :numTarjetaCompleto " +
             "AND o.factura.requiereRevisionManual = false " +
-            "AND NOT EXISTS (SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL)")
+            "AND " + LIBRE_PARA_EL_TICKET)
     List<Operacion> findParaCotejoConTarjetaExacta(
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
-            @Param("numTarjetaCompleto") String numTarjetaCompleto
+            @Param("numTarjetaCompleto") String numTarjetaCompleto,
+            @Param("ticketId") Long ticketId
     );
 
     /**
@@ -116,12 +131,45 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             "OR ABS(CASE WHEN o.dtoTotal <> 0 AND o.importeTotal > 0 " +
             "THEN o.importeTotal + ABS(o.dtoTotal) END - :importe) < 0.10) " +
             "AND o.factura.requiereRevisionManual = false " +
-            "AND NOT EXISTS (SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL)")
+            "AND " + LIBRE_PARA_EL_TICKET)
     List<Operacion> findParaCotejo(
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
-            @Param("importe") BigDecimal importe
+            @Param("importe") BigDecimal importe,
+            @Param("ticketId") Long ticketId
     );
+
+    /**
+     * Respaldo por litros del cotejo (v1.0.24, S2): operaciones de cualquier tarjeta
+     * con estos litros en la ventana, para cuando la tarjeta del ticket no tiene
+     * ninguna (el operario eligio otra) o el ticket no tiene tarjeta. Que sean de
+     * combustible y que quede una sola lo decide TicketService.
+     */
+    @Query("SELECT o FROM Operacion o WHERE o.fechaHora BETWEEN :desde AND :hasta " +
+            "AND o.cantidad BETWEEN :litrosMin AND :litrosMax " +
+            "AND o.factura.requiereRevisionManual = false " +
+            "AND " + LIBRE_PARA_EL_TICKET)
+    List<Operacion> findParaCotejoPorLitros(
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("litrosMin") BigDecimal litrosMin,
+            @Param("litrosMax") BigDecimal litrosMax,
+            @Param("ticketId") Long ticketId
+    );
+
+    @Query("SELECT t.operacionCotejada.id FROM Ticket t WHERE t.operacionCotejada IS NOT NULL AND t.eliminadoEn IS NULL")
+    List<Long> findIdsCotejadasPorTicket();
+
+    @Query("SELECT l.operacionCotejada.id FROM TicketLinea l " +
+            "WHERE l.operacionCotejada IS NOT NULL AND l.ticket.eliminadoEn IS NULL")
+    List<Long> findIdsCotejadasPorLinea();
+
+    /** Operaciones vinculadas a un ticket activo, entero o a una de sus lineas (v1.0.24, S5). */
+    default Set<Long> findIdsCotejadas() {
+        Set<Long> ids = new HashSet<>(findIdsCotejadasPorTicket());
+        ids.addAll(findIdsCotejadasPorLinea());
+        return ids;
+    }
 
     @Query("SELECT o FROM Operacion o " +
             "JOIN o.tarjetaResumen tr " +
@@ -151,7 +199,7 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
      *                    distinguir mayusculas), en servidor en vez de solo sobre
      *                    la pagina ya traida.
      * @param soloDisponibles si es TRUE, excluye operaciones ya vinculadas a un
-     *                    ticket no eliminado (operacionCotejada). Usado solo por
+     *                    ticket no eliminado, entero o por linea. Usado solo por
      *                    el buscador de "vincular operacion" — el listado general
      *                    de Operaciones sigue mostrando todas (parametro NULL o
      *                    FALSE). Bug real: sin esto, una operacion ya consumida
@@ -180,8 +228,10 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             "     OR LOWER(tr.numTarjeta) LIKE LOWER(CONCAT('%', :q, '%')) " +
             "     OR LOWER(tr.conductor) LIKE LOWER(CONCAT('%', :q, '%')) " +
             "     OR LOWER(o.referencia) LIKE LOWER(CONCAT('%', :q, '%'))) " +
-            "AND ((:soloDisponibles) IS NULL OR (:soloDisponibles) = FALSE OR NOT EXISTS (" +
-            "     SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL)) " +
+            "AND ((:soloDisponibles) IS NULL OR (:soloDisponibles) = FALSE OR (NOT EXISTS (" +
+            "     SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL) " +
+            "     AND NOT EXISTS (SELECT 1 FROM TicketLinea l WHERE l.operacionCotejada = o " +
+            "     AND l.ticket.eliminadoEn IS NULL))) " +
             "ORDER BY o.fechaHora DESC")
     Page<Operacion> findWithFiltersEager(
             @Param("proveedorId") Long proveedorId,

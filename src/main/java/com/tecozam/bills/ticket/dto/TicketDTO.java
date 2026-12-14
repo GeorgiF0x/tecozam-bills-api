@@ -40,7 +40,10 @@ public record TicketDTO(
         boolean requiereRevisionManual,
         List<TicketLineaDTO> lineas
 ) {
-    /** Una foto/linea de las N que componen el ticket (ver TicketLinea) — solo auditoría, no participa en el cotejo. */
+    /**
+     * Una linea de las N que componen el ticket (ver TicketLinea). En los tickets de
+     * varias lineas, cada una se coteja con su propia operacion (v1.0.24, S5).
+     */
     public record TicketLineaDTO(
             Long id,
             Integer fotoIndice,
@@ -52,6 +55,17 @@ public record TicketDTO(
             BigDecimal importeTotal,
             String numRecibo,
             String matricula,
-            String fotoUrl
+            String fotoUrl,
+            Long operacionCotejadaId,
+            OperacionResumenDTO operacion
+    ) {}
+
+    /** Lo justo de la operacion enlazada a una linea para enseñarla a su lado. */
+    public record OperacionResumenDTO(
+            BigDecimal importe,
+            BigDecimal importeTotal,
+            BigDecimal cantidad,
+            LocalDateTime fechaHora,
+            String conceptoOriginal
     ) {}
 }

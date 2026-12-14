@@ -55,15 +55,24 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Query("SELECT COUNT(t) FROM Ticket t WHERE t.estadoCotejo IN :estados AND t.eliminadoEn IS NULL")
     long countByEstadoCotejoIn(@Param("estados") List<String> estados);
 
-    /** Tickets cuya operación cotejada pertenece a una factura concreta (NEW-09). */
-    List<Ticket> findByOperacionCotejadaFacturaId(Long facturaId);
+    /**
+     * Tickets cuya operación cotejada, la suya o la de una de sus líneas (v1.0.24, S5),
+     * pertenece a una factura concreta (NEW-09). Incluye los borrados: su enlace
+     * también impide borrar la operación (FK).
+     */
+    @Query("SELECT t FROM Ticket t LEFT JOIN t.operacionCotejada o WHERE o.factura.id = :facturaId " +
+            "OR EXISTS (SELECT 1 FROM TicketLinea l JOIN l.operacionCotejada lo " +
+            "WHERE l.ticket = t AND lo.factura.id = :facturaId)")
+    List<Ticket> findByOperacionCotejadaFacturaId(@Param("facturaId") Long facturaId);
 
     /**
-     * Tickets activos ya vinculados a una operacion concreta. Se usa para
+     * Tickets activos ya vinculados a una operacion concreta, enteros o por una de
+     * sus lineas (v1.0.24, S5). Se usa para
      * evitar que "Vincular operacion" (accion manual) enlace la misma
      * operacion a dos tickets a la vez.
      */
-    @Query("SELECT t FROM Ticket t WHERE t.operacionCotejada.id = :operacionId AND t.eliminadoEn IS NULL")
+    @Query("SELECT t FROM Ticket t WHERE t.eliminadoEn IS NULL AND (t.operacionCotejada.id = :operacionId " +
+            "OR EXISTS (SELECT 1 FROM TicketLinea l WHERE l.ticket = t AND l.operacionCotejada.id = :operacionId))")
     List<Ticket> findByOperacionCotejadaIdActivos(@Param("operacionId") Long operacionId);
 
     /**

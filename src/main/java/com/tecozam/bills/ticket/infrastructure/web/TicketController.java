@@ -161,9 +161,12 @@ public class TicketController {
 
     @PatchMapping("/{id}/vincular/{operacionId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR')")
-    @Operation(summary = "Vincular operación manualmente", description = "Vincula un ticket a una operación específica y lo marca como COTEJADO")
-    public ResponseEntity<TicketDTO> vincularOperacion(@PathVariable Long id, @PathVariable Long operacionId) {
-        TicketDTO updated = ticketService.vincularOperacion(id, operacionId);
+    @Operation(summary = "Vincular operación manualmente",
+            description = "Vincula un ticket a una operación específica y lo marca como COTEJADO. Con lineaId, solo esa "
+                    + "línea del ticket; el ticket queda COTEJADO cuando todas sus líneas tienen operación")
+    public ResponseEntity<TicketDTO> vincularOperacion(@PathVariable Long id, @PathVariable Long operacionId,
+            @RequestParam(required = false) Long lineaId) {
+        TicketDTO updated = ticketService.vincularOperacion(id, operacionId, lineaId);
         return ResponseEntity.ok(updated);
     }
 

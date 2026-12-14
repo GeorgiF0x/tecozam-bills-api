@@ -20,5 +20,7 @@ public record OperacionDTO(
         BigDecimal bonificacion,
         String tarjetaNumero,
         String conductor,
-        String proveedorNombre
+        String proveedorNombre,
+        // Vinculada a un ticket activo, entero o a una de sus lineas (v1.0.24, S5)
+        boolean tieneTicketCotejado
 ) {}

@@ -1,5 +1,6 @@
 package com.tecozam.bills.ticket.application;
 
+import com.tecozam.bills.ticket.domain.FamiliaProducto;
 import com.tecozam.bills.ticket.domain.TipoGasto;
 import com.tecozam.bills.ticket.dto.LineaOcrDTO;
 import org.springframework.stereotype.Component;
@@ -28,7 +29,9 @@ public class TicketLineaPlausibilidadValidator {
     private static final BigDecimal PRECIO_LITRO_MIN = new BigDecimal("0.50");
     private static final BigDecimal PRECIO_LITRO_MAX = new BigDecimal("3.50");
     private static final BigDecimal LITROS_MAX_REPOSTAJE = new BigDecimal("500");
-    private static final double TOLERANCIA_IMPORTE_CALCULADO = 0.15; // 15%, igual que FacturaImportValidator
+    // v1.0.24, S4: un digito mal leido descuadra ~2 %; basta el redondeo de centimos (0,10 €) o un 1 %
+    private static final BigDecimal TOLERANCIA_IMPORTE_MINIMA = new BigDecimal("0.10");
+    private static final BigDecimal TOLERANCIA_IMPORTE_PCT = new BigDecimal("0.01");
 
     public List<String> validar(List<LineaOcrDTO> lineas, TipoGasto tipoGasto) {
         List<String> avisos = new ArrayList<>();
@@ -52,7 +55,9 @@ public class TicketLineaPlausibilidadValidator {
         String ref = String.format(Locale.ROOT, "Linea %d (foto %s)", indice + 1,
                 l.fotoIndice() != null ? l.fotoIndice() : "?");
 
-        if (l.precioLitro() != null
+        // El AdBlue en garrafa se cobra por unidades (ECO BLUE 1 × 18,00 €): su «precio por litro» no es de combustible
+        boolean adBlue = FamiliaProducto.reconocer(l.producto()) == FamiliaProducto.ADBLUE;
+        if (!adBlue && l.precioLitro() != null
                 && (l.precioLitro().compareTo(PRECIO_LITRO_MIN) < 0 || l.precioLitro().compareTo(PRECIO_LITRO_MAX) > 0)) {
             avisos.add(String.format(Locale.ROOT,
                     "%s: precio/litro %.3f€ fuera de rango plausible (%.2f–%.2f€).",
@@ -68,12 +73,12 @@ public class TicketLineaPlausibilidadValidator {
         if (l.litros() != null && l.precioLitro() != null && l.importeTotal() != null
                 && l.litros().signum() > 0 && l.precioLitro().signum() > 0) {
             BigDecimal calculado = l.litros().multiply(l.precioLitro());
-            double diffPct = Math.abs(l.importeTotal().doubleValue() - calculado.doubleValue())
-                    / calculado.doubleValue();
-            if (diffPct > TOLERANCIA_IMPORTE_CALCULADO) {
+            BigDecimal diferencia = l.importeTotal().subtract(calculado).abs();
+            if (diferencia.compareTo(TOLERANCIA_IMPORTE_MINIMA.max(calculado.multiply(TOLERANCIA_IMPORTE_PCT))) > 0) {
                 avisos.add(String.format(Locale.ROOT,
-                        "%s: importe %.2f€ no cuadra con litros x precio/litro (%.2f€ calculado, %.0f%% de diferencia).",
-                        ref, l.importeTotal().doubleValue(), calculado.doubleValue(), diffPct * 100));
+                        "%s: importe %.2f€ no cuadra con litros x precio/litro (%.2f€ calculado, %.1f%% de diferencia).",
+                        ref, l.importeTotal().doubleValue(), calculado.doubleValue(),
+                        diferencia.doubleValue() / calculado.doubleValue() * 100));
             }
         }
     }

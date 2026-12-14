@@ -215,6 +215,34 @@ class TicketCotejoControlAccesoIT {
         assertThat(ticketRepository.findById(ticketId).orElseThrow().getEstadoCotejo()).isEqualTo("PENDIENTE");
     }
 
+    // ── v1.0.24, S1: margen de importe del cotejo en la configuración ──
+
+    @Test
+    @DisplayName("S1: el margen de importe lo leen los roles de oficina (no la App) y solo el ADMIN lo cambia, entre el 1 y el 15 %")
+    void margenDeImporte_leeLaOficinaYSoloElAdminLoCambia() {
+        String ruta = "/api/admin/configuracion-import";
+        ResponseEntity<Map> leido = restTemplate.exchange(ruta, HttpMethod.GET, new HttpEntity<>(cabeceras(consulta)), Map.class);
+        assertThat(leido.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Object margenInicial = leido.getBody().get("margenImportePct");
+        Object llmInicial = leido.getBody().get("modoLlmActivo");
+        assertThat(margenInicial).isEqualTo(5);
+        assertThat(peticion(HttpMethod.GET, ruta, campo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.PUT, ruta, "{\"margenImportePct\": 8}", gestor).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(peticion(HttpMethod.PUT, ruta, "{\"margenImportePct\": 16}", admin).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(peticion(HttpMethod.PUT, ruta, "{\"margenImportePct\": 0}", admin).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        try {
+            ResponseEntity<Map> cambiado = restTemplate.exchange(ruta, HttpMethod.PUT,
+                    new HttpEntity<>("{\"margenImportePct\": 8}", cabeceras(admin)), Map.class);
+            assertThat(cambiado.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(cambiado.getBody()).containsEntry("margenImportePct", 8).containsEntry("modoLlmActivo", llmInicial);
+        } finally {
+            peticion(HttpMethod.PUT, ruta, "{\"margenImportePct\": " + margenInicial + "}", admin);
+        }
+    }
+
     // ── Foto de la linea: CONSULTA ya lista los tickets, asi que tambien ve sus fotos ──
 
     @Test

@@ -314,18 +314,18 @@ class CotejoCasosIT {
         List<Operacion> ops = operacionesPorHora(importar(null, op(f, "70.70", null, null), op(f.plusHours(5), "80.80", null, null)));
         assertThat(recargar(t).getOperacionCotejada().getId()).isEqualTo(ops.get(0).getId());
 
-        assertThatThrownBy(() -> ticketService.vincularOperacion(t.getId(), ops.get(1).getId()))
+        assertThatThrownBy(() -> ticketService.vincularOperacion(t.getId(), ops.get(1).getId(), null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("Este ticket ya está vinculado a otra operación — desvincúlalo primero si quieres cambiarla");
         assertThat(recargar(t).getOperacionCotejada().getId()).isEqualTo(ops.get(0).getId());
 
-        assertThat(ticketService.vincularOperacion(t.getId(), ops.get(0).getId()).estadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(ticketService.vincularOperacion(t.getId(), ops.get(0).getId(), null).estadoCotejo()).isEqualTo("COTEJADO");
 
         var desvinculado = ticketService.desvincular(t.getId());
         assertThat(desvinculado.estadoCotejo()).isEqualTo("PENDIENTE");
         assertThat(desvinculado.operacionCotejadaId()).isNull();
 
-        ticketService.vincularOperacion(t.getId(), ops.get(1).getId());
+        ticketService.vincularOperacion(t.getId(), ops.get(1).getId(), null);
         assertThat(recargar(t).getOperacionCotejada().getId()).isEqualTo(ops.get(1).getId());
     }
 

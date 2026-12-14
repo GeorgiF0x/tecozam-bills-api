@@ -305,21 +305,14 @@ class TicketServiceCreateOcrValidadoIT {
     }
 
     /**
-     * T6 (odd/tasks/ticket-multi-foto.md): confirma que el cotejo automatico
-     * YA funciona correctamente para un ticket de varias lineas, SIN cambios
-     * de codigo. El cotejo (tanto el intento inmediato de createOcrValidado
-     * como el batch cotejarPendientes) solo lee los campos escalares
-     * agregados de Ticket (importeTotal/fechaHora/litros) contra UNA
-     * Operacion real — nunca lee `lineas`. Eso es correcto por diseno: N
-     * fotos de un ticket siguen siendo UNA compra real = UNA Operacion en la
-     * factura (p.ej. diesel repostado, partido en 2 fotos por ser un ticket
-     * largo), no N operaciones distintas. El importeTotal agregado (suma de
-     * lineas, ya calculado en T3) es exactamente el dato que hay que casar
-     * contra el importe de esa unica Operacion real.
+     * v1.0.24, S5 (antes T6 de odd/tasks/ticket-multi-foto.md, que casaba el
+     * importe agregado contra UNA operacion): la factura trae una operacion por
+     * linea del ticket (Repsol separa gasoleo y AdBlue con la misma referencia y
+     * hora), asi que el cotejo inmediato enlaza cada linea con la suya.
      */
     @Test
-    @DisplayName("createOcrValidado con 2 lineas se cateja automaticamente contra la UNICA operacion real que corresponde a la compra completa")
-    void ticketDeVariasLineasSeCotejaContraLaOperacionRealDelImporteAgregado() throws Exception {
+    @DisplayName("createOcrValidado con 2 lineas coteja cada una con su operacion y el ticket queda COTEJADO")
+    void ticketDeVariasLineasSeCotejaLineaALinea() throws Exception {
         Proveedor proveedor = proveedorRepository.findByCodigo("REPSOL")
                 .orElseGet(() -> proveedorRepository.save(Proveedor.builder()
                         .codigo("REPSOL").nombre("REPSOL").activo(true).build()));
@@ -355,15 +348,13 @@ class TicketServiceCreateOcrValidadoIT {
 
         LocalDateTime fecha1 = LocalDateTime.now().minusHours(2);
         LocalDateTime fecha2 = LocalDateTime.now().minusHours(1).minusMinutes(50);
-        // 2 fotos del MISMO ticket (misma compra): la suma de sus importes
-        // (35.00 + 17.50 = 52.50) es lo que debe casar contra la operacion real.
         List<LineaOcrDTO> lineas = List.of(
                 new LineaOcrDTO(0, "ESTACION TEST COTEJO", fecha1, "GASOLEO", "REC-C1", null, null,
                         new BigDecimal("20.00"), new BigDecimal("1.750"), new BigDecimal("35.00")),
                 new LineaOcrDTO(1, "ESTACION TEST COTEJO", fecha2, "GASOLEO", null, null, null,
                         new BigDecimal("10.00"), new BigDecimal("1.750"), new BigDecimal("17.50")));
 
-        // La Operacion real de la factura: UNA sola linea por la compra completa.
+        // La factura: una operacion por linea
         Factura factura = facturaRepository.save(Factura.builder()
                 .proveedor(proveedor)
                 .numFactura("TEST-COTEJO-MULTIFOTO")
@@ -372,14 +363,23 @@ class TicketServiceCreateOcrValidadoIT {
                 .factura(factura)
                 .numTarjeta(tarjeta.getNumeroTarjeta())
                 .build());
-        operacionRepository.save(Operacion.builder()
+        Operacion deLaPrimera = operacionRepository.save(Operacion.builder()
                 .tarjetaResumen(resumen)
                 .factura(factura)
                 .establecimiento("ESTACION TEST COTEJO")
                 .conceptoUnificado("Gasoleo A")
                 .fechaHora(fecha1)
-                .importeTotal(new BigDecimal("52.50"))
-                .cantidad(new BigDecimal("30.00"))
+                .importeTotal(new BigDecimal("35.00"))
+                .cantidad(new BigDecimal("20.00"))
+                .build());
+        Operacion deLaSegunda = operacionRepository.save(Operacion.builder()
+                .tarjetaResumen(resumen)
+                .factura(factura)
+                .establecimiento("ESTACION TEST COTEJO")
+                .conceptoUnificado("Gasoleo A")
+                .fechaHora(fecha2)
+                .importeTotal(new BigDecimal("17.50"))
+                .cantidad(new BigDecimal("10.00"))
                 .build());
 
         CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
@@ -394,19 +394,18 @@ class TicketServiceCreateOcrValidadoIT {
         ticketLineaRepository.findByTicketId(resultado.id()).forEach(l -> ficherosEscritos.add(l.getFotoUrl()));
 
         assertThat(resultado.estadoCotejo()).isEqualTo("COTEJADO");
-        assertThat(resultado.operacionCotejadaId()).isNotNull();
+        assertThat(resultado.operacionCotejadaId()).isEqualTo(deLaPrimera.getId());
+        assertThat(resultado.lineas()).extracting(TicketDTO.TicketLineaDTO::operacionCotejadaId)
+                .containsExactly(deLaPrimera.getId(), deLaSegunda.getId());
     }
 
     /**
-     * T6: igual que el test anterior, pero la Operacion real difiere en
-     * importe mas de un 5% del agregado del ticket — debe seguir
-     * detectandose como discrepancia (INCIDENCIA), exactamente igual que ya
-     * pasaba antes de esta feature con un ticket de 1 sola linea. Prueba que
-     * `detectarDiscrepancia` sigue funcionando sin cambios sobre el agregado.
+     * v1.0.24, S5: igual que el anterior, pero la operacion de la primera linea
+     * difiere en importe mas del margen: INCIDENCIA de precio que dice la linea.
      */
     @Test
-    @DisplayName("createOcrValidado con 2 lineas detecta discrepancia de importe contra la operacion real, igual que con 1 linea")
-    void ticketDeVariasLineasDetectaDiscrepanciaDeImporteIgualQueConUnaLinea() throws Exception {
+    @DisplayName("createOcrValidado con 2 lineas detecta la discrepancia de importe de una linea y dice cual")
+    void ticketDeVariasLineasDetectaDiscrepanciaDeImporteDeUnaLinea() throws Exception {
         Proveedor proveedor = proveedorRepository.findByCodigo("REPSOL")
                 .orElseGet(() -> proveedorRepository.save(Proveedor.builder()
                         .codigo("REPSOL").nombre("REPSOL").activo(true).build()));
@@ -442,14 +441,13 @@ class TicketServiceCreateOcrValidadoIT {
 
         LocalDateTime fecha1 = LocalDateTime.now().minusHours(2);
         LocalDateTime fecha2 = LocalDateTime.now().minusHours(1).minusMinutes(50);
-        // Agregado: 35.00 + 17.50 = 52.50
         List<LineaOcrDTO> lineas = List.of(
                 new LineaOcrDTO(0, "ESTACION TEST DISCREPANCIA", fecha1, "GASOLEO", "REC-DI1", null, null,
                         new BigDecimal("20.00"), new BigDecimal("1.750"), new BigDecimal("35.00")),
                 new LineaOcrDTO(1, "ESTACION TEST DISCREPANCIA", fecha2, "GASOLEO", null, null, null,
                         new BigDecimal("10.00"), new BigDecimal("1.750"), new BigDecimal("17.50")));
 
-        // Operacion real con importe MUY distinto del agregado (>5%): 70.00 vs 52.50.
+        // La operacion de la primera linea con importe MUY distinto (>5%): 70.00 vs 35.00
         Factura factura = facturaRepository.save(Factura.builder()
                 .proveedor(proveedor)
                 .numFactura("TEST-DISCREPANCIA-MULTIFOTO")
@@ -465,6 +463,16 @@ class TicketServiceCreateOcrValidadoIT {
                 .conceptoUnificado("Gasoleo A")
                 .fechaHora(fecha1)
                 .importeTotal(new BigDecimal("70.00"))
+                .cantidad(new BigDecimal("20.00"))
+                .build());
+        operacionRepository.save(Operacion.builder()
+                .tarjetaResumen(resumen)
+                .factura(factura)
+                .establecimiento("ESTACION TEST DISCREPANCIA")
+                .conceptoUnificado("Gasoleo A")
+                .fechaHora(fecha2)
+                .importeTotal(new BigDecimal("17.50"))
+                .cantidad(new BigDecimal("10.00"))
                 .build());
 
         CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
@@ -481,5 +489,6 @@ class TicketServiceCreateOcrValidadoIT {
 
         assertThat(resultado.estadoCotejo()).isEqualTo("INCIDENCIA");
         assertThat(resultado.tipoIncidencia()).isEqualTo("PRECIO_NO_CONCUERDA");
+        assertThat(resultado.observaciones()).startsWith("Auto-detectado: Línea 1 (GASOLEO): Importe ticket:");
     }
 }

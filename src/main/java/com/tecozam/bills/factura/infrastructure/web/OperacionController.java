@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/operaciones")
@@ -66,10 +67,11 @@ public class OperacionController {
         LocalDateTime desde = fechaDesde != null ? fechaDesde.atStartOfDay() : null;
         LocalDateTime hasta = fechaHasta != null ? fechaHasta.atTime(23, 59, 59) : null;
 
+        Set<Long> cotejadas = operacionRepository.findIdsCotejadas();
         return operacionRepository
                 .findWithFiltersEager(proveedorId, conceptoUnificado, desde, hasta, numTarjeta, q, soloDisponibles,
                         importeMin, importeMax, litrosMin, litrosMax, pageable)
-                .map(this::toDTO);
+                .map(o -> toDTO(o, cotejadas));
     }
 
     /**
@@ -78,14 +80,15 @@ public class OperacionController {
     @GetMapping("/factura/{facturaId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR', 'CONSULTA')")
     public List<OperacionDTO> findByFactura(@PathVariable Long facturaId) {
+        Set<Long> cotejadas = operacionRepository.findIdsCotejadas();
         return operacionRepository.findByFacturaId(facturaId).stream()
-                .map(this::toDTO)
+                .map(o -> toDTO(o, cotejadas))
                 .toList();
     }
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private OperacionDTO toDTO(Operacion o) {
+    private OperacionDTO toDTO(Operacion o, Set<Long> cotejadas) {
         String tarjetaNumero = null;
         String conductor = null;
         String proveedorNombre = null;
@@ -117,7 +120,8 @@ public class OperacionController {
                 o.getBonificacion(),
                 tarjetaNumero,
                 conductor,
-                proveedorNombre
+                proveedorNombre,
+                cotejadas.contains(o.getId())
         );
     }
 }

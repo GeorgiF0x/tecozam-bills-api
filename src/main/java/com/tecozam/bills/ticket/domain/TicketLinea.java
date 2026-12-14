@@ -99,6 +99,19 @@ public class TicketLinea {
     @Column(name = "foto_url", length = 500)
     private String fotoUrl;
 
+    /**
+     * Operacion de la factura con la que se coteja esta linea (v1.0.24, S5): la
+     * factura separa el gasoleo y el AdBlue de un repostaje en dos operaciones.
+     * Solo en tickets de varias lineas; los de una sola siguen con
+     * {@link Ticket#getOperacionCotejada()}. Excluida de toString/equals por lo
+     * mismo que {@link #ticket}: es una entidad LAZY con sus propias relaciones.
+     */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "operacion_cotejada_id")
+    private com.tecozam.bills.factura.domain.Operacion operacionCotejada;
+
     // Textos de OCR/IA/lector: longitudes de la BD del cliente (Flyway), ver Textos
     @PrePersist
     @PreUpdate

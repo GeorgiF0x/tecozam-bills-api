@@ -13,6 +13,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import com.tecozam.bills.shared.domain.Textos;
 import jakarta.persistence.PreUpdate;
@@ -151,6 +152,7 @@ public class Ticket extends BaseEntity {
      * lista.
      */
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id") // «Línea N» de las incidencias del cotejo es la N-esima en este orden
     @Builder.Default
     private List<TicketLinea> lineas = new ArrayList<>();
 
