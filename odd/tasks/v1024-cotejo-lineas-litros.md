@@ -55,7 +55,7 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T7 (S5, S1, web): corrección del bloqueante P1 y de los avisos P4 y P10 en el commit web 89182d3, con las sondas del verificador como regresión. Ruta: inline.
 - [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
 - [x] T5 (S6): versión, guía TBM-2026-026 y novedades del 14/12. Subido a main y a la demo: api 5df0f96, web b923a33 y PWA 94bc7c7. Contra la demo, las cinco baterías dan 185 en verde y 5 omitidas (huella, OCR real y datos que la demo no tiene). Ruta: inline; la guía, delegada.
-- [ ] T9 (S8): aviso de ficha parecida, con `GET /api/trabajadores/parecidos` y `trabajadorId` en el alta (api), el diálogo en «Nuevo operario» (web), tests y guías. Commits en `feat/v1024-ficha-parecida`: api 7773e46, 9d56045 y 09c05e9; web 2956a92 y 95cf3ac. Ruta: inline. Riesgo: ítem 2 (decide qué ficha, y con ella qué tarjetas y PIN, ve el operario), con verificador independiente y RDD.
+- [x] T9 (S8): aviso de ficha parecida, con `GET /api/trabajadores/parecidos` y `trabajadorId` en el alta (api), el diálogo en «Nuevo operario» (web), tests y guías. Commits en `feat/v1024-ficha-parecida`: api 7773e46, 9d56045 y 09c05e9; web 2956a92 y 95cf3ac. Ruta: inline. Riesgo: ítem 2 (decide qué ficha, y con ella qué tarjetas y PIN, ve el operario), con verificador independiente y RDD. En main y en la demo: api 8760f43 y web 95cf3ac.
 
 ## Log
 
@@ -156,3 +156,12 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - Avisos informativos de la web, sin corrección: el `catch` que deja seguir el alta ante cualquier error de la consulta (es intencionado por S8) y el estado del diálogo.
   - Suite del backend 749/749 tras las correcciones.
   - Falta el merge a main y la subida a la demo, con el permiso del usuario.
+
+- **L13 (2026-12-14):** el usuario contestó «Sí, súbelo a la demo». Se suben a main: api 8760f43 y web 95cf3ac. Contra la demo, las cinco baterías dan 192 en verde y 5 omitidas (las mismas de L8):
+  - regresion-api 42/42;
+  - regresion-web 55/55;
+  - regresion-app 12/12;
+  - recorrido-web 63, con 1 omitida;
+  - recorrido-app 20, con 4 omitidas.
+
+  Falta que Diego actualice el backend y haga «Sync fork», y enviar las novedades (ya con el punto 06) al departamento.
