@@ -65,9 +65,8 @@ public class TrabajadorService {
         List<String> nombres = palabras(nombre);
         Set<String> suyos = apellidosSignificativos(apellidos);
         if (nombres.isEmpty() || suyos.isEmpty()
-                || trabajadorResolver.buscar(nombre, apellidos, null, dni)
-                        .filter(t -> !usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(t.getId()))
-                        .isPresent()) {
+                || trabajadorResolver.candidatosPorNombre(nombre, apellidos, dni).stream()
+                        .anyMatch(t -> !usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(t.getId()))) {
             return List.of();
         }
         return trabajadorRepository.findByEliminadoEnIsNull().stream()

@@ -190,3 +190,14 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - suite del backend 756/756 contra SQL Server, con `AltaUsuarioCampoConcurrenteIT` 2/2 y el aviso nuevo de `UsuarioImportServiceIT`;
     - `ficha-parecida.spec.ts` (web) 8/8 en local.
   - **Guías:** el punto 06 de las NOVEDADES y la tarjeta de la guía amplían el aviso, y caben en sus páginas.
+
+- **L16 (2026-12-14):** verificador independiente de T10 y T11, sin bloqueantes. S10, S9 y S8 se cumplen. Con dos altas a la vez, la segunda espera unos 2,5 s y recibe 409 o una ficha nueva. `activar` también deja de compartir la ficha.
+  - **W1, arreglado:** con varias fichas del mismo nombre exacto solo se miraba la primera, así que con la primera ocupada se creaba una tercera ficha. Ahora `TrabajadorResolver.candidatosPorNombre` las da todas, primero las del mismo DNI y luego por id, y el alta bloquea cada una y se queda con la primera libre. `parecidos` usa la misma regla.
+    - RED: 2 fallos en `FichaUnicaUsuarioCampoProbeIT`.
+    - GREEN: suite 765/765.
+  - **W2, aceptado:** la importación es una sola transacción y mantiene el bloqueo de las fichas reutilizadas hasta terminar. Un alta suelta sobre esa ficha espera, y dos importaciones cruzadas podrían bloquearse entre sí. Es teórico y no está probado.
+  - **W3, aceptado:** `parecidos` lee todas las fichas en cada fila de operario. Con el volumen actual no importa.
+  - Sondas incorporadas:
+    - `FichaUnicaUsuarioCampoProbeIT`, con 5 tests;
+    - `ImportUsuariosFichaParecidaProbeIT`, con 4 tests;
+    - los casos del diálogo PDF, en el spec web, que da 10/10 en local.

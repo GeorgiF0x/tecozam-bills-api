@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -126,6 +128,22 @@ public class TrabajadorResolver {
                 .stream()
                 .filter(t -> dniCompatible(dni, t.getDniNie()))
                 .findFirst();
+    }
+
+    /**
+     * Todas las fichas no borradas con el mismo nombre y apellidos y un DNI compatible:
+     * primero las del mismo DNI, despues por id (orden estable para bloquearlas). El alta
+     * de la App recorre la lista y se queda con la primera sin usuario.
+     */
+    public List<Trabajador> candidatosPorNombre(String nombre, String apellidos, String dniNie) {
+        String dni = dniNie != null && !dniNie.isBlank() ? dniNie.trim() : null;
+        return trabajadorRepository
+                .findByNombreIgnoreCaseAndApellidosIgnoreCaseAndEliminadoEnIsNull(safe(nombre), safe(apellidos))
+                .stream()
+                .filter(t -> dniCompatible(dni, t.getDniNie()))
+                .sorted(Comparator.comparing((Trabajador t) -> dni == null || t.getDniNie() == null || t.getDniNie().isBlank())
+                        .thenComparing(Trabajador::getId))
+                .toList();
     }
 
     /** Pueden ser la misma persona: el mismo DNI, o alguno de los dos sin DNI. */

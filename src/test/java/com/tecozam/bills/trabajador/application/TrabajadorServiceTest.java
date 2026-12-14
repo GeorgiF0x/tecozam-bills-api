@@ -124,7 +124,7 @@ class TrabajadorServiceTest {
     @Test
     @DisplayName("parecidos: mismo nombre y un apellido en comun, sin tildes ni mayusculas, solo fichas sin usuario de la App")
     void parecidos_mismoNombreYUnApellidoComun() {
-        when(trabajadorResolver.buscar("jorge", "Espádas", null, null)).thenReturn(Optional.empty());
+        when(trabajadorResolver.candidatosPorNombre("jorge", "Espádas", null)).thenReturn(List.of());
         when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(
                 ficha(1, "Jorge", "Espadas Ruiz"),
                 ficha(2, "Jorge", "Pérez"),
@@ -142,8 +142,7 @@ class TrabajadorServiceTest {
     @Test
     @DisplayName("parecidos: vacio si el alta ya reutilizaria una ficha (no se crea ninguna nueva)")
     void parecidos_vacioSiElAltaReutilizaUnaFicha() {
-        when(trabajadorResolver.buscar("Jorge", "Espadas", null, "1A"))
-                .thenReturn(Optional.of(ficha(9, "Jorge", "Espadas")));
+        when(trabajadorResolver.candidatosPorNombre("Jorge", "Espadas", "1A")).thenReturn(List.of(ficha(9, "Jorge", "Espadas")));
 
         assertThat(service.parecidos("Jorge", "Espadas", "1A")).isEmpty();
         verify(trabajadorRepository, never()).findByEliminadoEnIsNull();
@@ -152,7 +151,7 @@ class TrabajadorServiceTest {
     @Test
     @DisplayName("parecidos: las particulas (de, la, del) no cuentan como apellido en comun")
     void parecidos_particulasNoCuentan() {
-        when(trabajadorResolver.buscar("Ana", "de la Torre", null, null)).thenReturn(Optional.empty());
+        when(trabajadorResolver.candidatosPorNombre("Ana", "de la Torre", null)).thenReturn(List.of());
         when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(ficha(1, "Ana", "de la Fuente")));
 
         assertThat(service.parecidos("Ana", "de la Torre", null)).isEmpty();
@@ -161,7 +160,7 @@ class TrabajadorServiceTest {
     @Test
     @DisplayName("parecidos: una ficha con otro DNI es otra persona y no sale")
     void parecidos_otroDniNoSale() {
-        when(trabajadorResolver.buscar("Jorge", "Espadas", null, "22222222-J")).thenReturn(Optional.empty());
+        when(trabajadorResolver.candidatosPorNombre("Jorge", "Espadas", "22222222-J")).thenReturn(List.of());
         Trabajador otroDni = ficha(1, "Jorge", "Espadas Ruiz");
         otroDni.setDniNie("11111111H");
         Trabajador mismoDni = ficha(2, "Jorge", "Espadas");
@@ -176,7 +175,7 @@ class TrabajadorServiceTest {
     @DisplayName("parecidos: si la ficha del mismo nombre ya tiene usuario de la App, el alta creara otra y si avisa")
     void parecidos_fichaExactaConUsuario_avisa() {
         Trabajador ocupada = ficha(9, "Jorge", "Espadas");
-        when(trabajadorResolver.buscar("Jorge", "Espadas", null, null)).thenReturn(Optional.of(ocupada));
+        when(trabajadorResolver.candidatosPorNombre("Jorge", "Espadas", null)).thenReturn(List.of(ocupada));
         when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(ocupada, ficha(1, "Jorge", "Espadas Ruiz")));
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(9L)).thenReturn(true);
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(1L)).thenReturn(false);

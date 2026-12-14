@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -215,15 +216,18 @@ public class UsuarioCampoService {
     }
 
     /**
-     * La ficha del mismo nombre si está libre, bloqueada antes de comprobarlo (dos
-     * altas a la vez se ponen en cola); si ya tiene un usuario de la App vigente,
-     * una ficha nueva: compartirla le enseñaría al operario las tarjetas y el PIN del otro.
+     * La primera ficha libre del mismo nombre (y DNI compatible), cada una bloqueada
+     * antes de comprobarla: dos altas a la vez se ponen en cola. Si todas tienen ya un
+     * usuario de la App vigente, una ficha nueva: compartirla le enseñaría al operario
+     * las tarjetas y el PIN del otro.
      */
     private Trabajador fichaPorNombre(String nombre, String apellidos, String dni) {
         String ape = apellidos != null ? apellidos : "";
-        return trabajadorResolver.buscar(nombre, ape, null, dni)
-                .flatMap(t -> trabajadorRepository.findByIdBloqueando(t.getId()))
+        return trabajadorResolver.candidatosPorNombre(nombre, ape, dni).stream()
+                .map(t -> trabajadorRepository.findByIdBloqueando(t.getId()))
+                .flatMap(Optional::stream)
                 .filter(t -> !usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(t.getId()))
+                .findFirst()
                 .orElseGet(() -> trabajadorResolver.crearNuevo(nombre, ape, null, dni, OrigenTrabajador.CAMPO));
     }
 

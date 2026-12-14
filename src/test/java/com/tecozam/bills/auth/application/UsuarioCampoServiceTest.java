@@ -23,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -243,7 +244,7 @@ class UsuarioCampoServiceTest {
                 .origen(OrigenTrabajador.CAMPO).activo(true).build();
         ficha.setId(9L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
-        when(trabajadorResolver.buscar("Jorge", "Espadas", null, null)).thenReturn(Optional.of(ficha));
+        when(trabajadorResolver.candidatosPorNombre("Jorge", "Espadas", null)).thenReturn(List.of(ficha));
         when(trabajadorRepository.findByIdBloqueando(9L)).thenReturn(Optional.of(ficha));
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(9L)).thenReturn(false);
         when(usuarioCampoRepository.save(any(UsuarioCampo.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -265,7 +266,7 @@ class UsuarioCampoServiceTest {
                 .origen(OrigenTrabajador.CAMPO).activo(true).build();
         nueva.setId(10L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
-        when(trabajadorResolver.buscar("Jorge", "Espadas", null, null)).thenReturn(Optional.of(ocupada));
+        when(trabajadorResolver.candidatosPorNombre("Jorge", "Espadas", null)).thenReturn(List.of(ocupada));
         when(trabajadorRepository.findByIdBloqueando(9L)).thenReturn(Optional.of(ocupada));
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(9L)).thenReturn(true);
         when(trabajadorResolver.crearNuevo("Jorge", "Espadas", null, null, OrigenTrabajador.CAMPO)).thenReturn(nueva);
