@@ -40,10 +40,10 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T2 (S3, backend): commit 8ba6187, merge bd76302. marca de tarjeta creada desde factura, sugerencia de trabajador y endpoint de aviso. Migración V44. Ruta: delegada en un worktree (Writer trigger a; superficie `tarjeta/**`, `factura/application/FacturaService`).
 - [x] T3 (S1, S2, S3, S5, web): commit web dc40bd3 en `feat/v1024-cotejo-lineas`. Incluye los enlaces por línea en el detalle del ticket, la etiqueta «Tarjeta distinta», el margen en Configuración, y el aviso y la marca de tarjetas nuevas. Ruta: delegada (Writer trigger a, en paralelo con el verificador del backend). Riesgo: ítem 3 (`VincularDialog` e `invalidarCotejo`, que son compartidos). Verificador web en marcha.
 - [x] T4 (S1, S2, S3, S5, pruebas): commit web 5d07329, `regresion/api/cotejo-v1024.spec.ts` con 10 casos. Contra un backend v1.0.24 local, `regresion-api` da 41/41 en dos pasadas seguidas. Ruta: delegada (Writer trigger a, en paralelo con T3).
-- [ ] T6 (S2, S5, backend): corrección de los bloqueantes del verificador (B1–B3, A1 y A5). Ruta: delegada, en paralelo con las correcciones web.
+- [x] T6 (S2, S5, backend): corrección de los bloqueantes del verificador, en 4c2a6d2 (B1–B3, A1, A5) y 02f1195 (N1, N2, V1–V3). Suite 735/735, `regresion-api` 41/41 contra el backend local en 4c2a6d2 y recheck final sin bloqueantes. Ruta: delegada (Writer trigger a). Riesgo: ítem 3.
 - [x] T7 (S5, S1, web): corrección del bloqueante P1 y de los avisos P4 y P10 en el commit web 89182d3, con las sondas del verificador como regresión. Ruta: inline.
 - [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
-- [ ] T5 (S6): versión, guía y novedades. Ruta: inline.
+- [ ] T5 (S6): versión (hecha), guía y novedades (hechas), merge a main, subida a la demo y baterías contra ella. Ruta: inline; la guía, delegada.
 
 ## Log
 
@@ -86,5 +86,21 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - P10: con un backend 1.0.23, el PUT del margen apagaría el modo IA.
 
     Arreglados en 89182d3. `regresion-web` da 49/49 con Next.js 16.4.6 y `build` pasa a la primera.
-  - El aviso de Next.js 16.4.2 llevó a la pregunta de S7. `npm audit` queda limpio de Next.js; siguen `cross-spawn` (crítica, Windows) y `zod` (alta), transitivas y fuera del alcance.
+  - El aviso de Next.js 16.4.2 llevó a la pregunta de S7.
+- **L7 (2026-12-14):** correcciones del backend.
+  - Primer recheck sobre 4c2a6d2: B1–B3 resueltos, pero salen dos fallos nuevos.
+    - N1: el respaldo por el total tapaba una línea de AdBlue o de tienda sin operación.
+    - N2: soltar un TARJETA_DISTINTA borraba los enlaces manuales.
+  - Segundo y último lote, 02f1195: N1 se limita a una familia común; N2 suelta solo lo cogido por litros; V1 da prioridad a la operación anterior; V2 es una búsqueda dirigida en la subida OCR; V3 restaura el ticket si algo falla.
+  - Recheck final: 22/22 sondas, sin bloqueantes. Quedan avisos de casos raros, para más adelante:
+    - W1: el ticket queda sin operación principal con una línea manual tras reclamar.
+    - W2: 45,00 frente a 45,01 L sin dueñas.
+    - (b): dos combustibles cogidos por litros.
+    - W3: «Re-cotejar» de 0,60 a 0,86 s con 40 TARJETA_DISTINTA.
+  - Versión 1.0.24 en los tres sitios: api 8e650b2, web 66ac98e y PWA 94bc7c7.
+  - Revisión RDD:
+    - web aprobada, review-9f0b5979e9c51d68; el aviso de la contraseña del README se corrige en b923a33;
+    - PWA aprobada, review-4ba30c36b9b59e18;
+    - API en 4 tramos (A 6d61ef7..8ba6187, B1 cdba00e..ef71667, B2 ef71667..41d5000, D bd76302..02f1195), con consentimiento.
+  - La guía TBM-2026-026 y las novedades del 14/12 están en `GUIAS/`. `npm audit` queda limpio de Next.js; siguen `cross-spawn` (crítica, Windows) y `zod` (alta), transitivas y fuera del alcance.
 
