@@ -76,6 +76,21 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByOperacionCotejadaIdActivos(@Param("operacionId") Long operacionId);
 
     /**
+     * TARJETA_DISTINTA cuya operacion (la cogida por litros) es de esta tarjeta, por su numero
+     * completo o por el resumen vinculado a ella, como en el cotejo, y cae en la ventana: lo
+     * unico que la subida de un ticket de esa tarjeta puede reclamar (v1.0.24, S2).
+     */
+    @Query("SELECT t FROM Ticket t JOIN t.operacionCotejada o WHERE t.estadoCotejo = 'INCIDENCIA' " +
+            "AND t.tipoIncidencia = 'TARJETA_DISTINTA' AND t.eliminadoEn IS NULL " +
+            "AND o.fechaHora BETWEEN :desde AND :hasta " +
+            "AND (o.tarjetaResumen.numTarjeta = :numTarjeta OR o.tarjetaResumen.tarjeta.id = :tarjetaId)")
+    List<Ticket> findTarjetasDistintasConOperacionDe(
+            @Param("numTarjeta") String numTarjeta,
+            @Param("tarjetaId") Long tarjetaId,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta);
+
+    /**
      * Posibles duplicados: misma tarjeta + mismo importe en una ventana de
      * minutos estrecha. Pensado para detectar fotos repetidas de la misma
      * compra real (recibo cliente + comprobante fiscal + copia comercio),

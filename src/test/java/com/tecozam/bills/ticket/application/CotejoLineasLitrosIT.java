@@ -303,6 +303,129 @@ class CotejoLineasLitrosIT {
         assertThat(dosQueCuadran.getOperacionCotejada()).isNull();
     }
 
+    @Test
+    @DisplayName("S5: gasóleo 340,00 + AdBlue 15,00 = 355,00 y en su tarjeta solo el gasóleo: la línea del AdBlue no se da por cotejada con el gasóleo y el ticket queda en INCIDENCIA")
+    void respaldoDelTotal_noSeTragaUnaLineaSinOperacion() {
+        LocalDateTime f = LocalDateTime.of(2035, 1, 10, 9, 0);
+        Tarjeta tarjeta = tarjeta("5101");
+        operacion(resumen(tarjeta), f, "DIESEL", "200.00", "340.00", "340.00", null);
+        Ticket ticket = ticketRepository.save(conLineas(tarjeta, f,
+                linea(f, "GASOLEO A", "200.00", "340.00"), linea(f, "ECO BLUE", "1", "15.00")));
+        pasada();
+        ticket = recargar(ticket);
+        assertThat(ticket.getLineas().get(1).getOperacionCotejada() == null ? null
+                : ticket.getLineas().get(1).getOperacionCotejada().getId())
+                .as("%s %s", ticket.getEstadoCotejo(), ticket.getObservaciones()).isNull();
+        assertThat(ticket.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(ticket.getObservaciones()).contains("Línea 2 (ECO BLUE)");
+    }
+
+    @Test
+    @DisplayName("S5: gasóleo 80,00 + tienda 4,00 y solo el gasóleo en la factura: INCIDENCIA por la línea de la tienda, no COTEJADO")
+    void respaldoDelTotal_tiendaPagadaAparte() {
+        LocalDateTime f = LocalDateTime.of(2035, 1, 20, 9, 0);
+        Tarjeta tarjeta = tarjeta("5102");
+        operacion(resumen(tarjeta), f, "DIESEL", "44.44", "80.00", "80.00", null);
+        Ticket ticket = ticketRepository.save(conLineas(tarjeta, f,
+                linea(f, "GASOLEO A", "44.44", "80.00"), linea(f, "BOCADILLO", null, "4.00")));
+        pasada();
+        ticket = recargar(ticket);
+        assertThat(ticket.getEstadoCotejo()).as("%s", ticket.getObservaciones()).isEqualTo("INCIDENCIA");
+        assertThat(ticket.getObservaciones()).contains("Línea 2 (BOCADILLO)");
+    }
+
+    @Test
+    @DisplayName("A1, exclusividad: la operación por el total ya cotejada a otro ticket no la coge el de varias fotos")
+    void respaldoDelTotal_exclusividad() {
+        LocalDateTime f = LocalDateTime.of(2035, 2, 1, 9, 0);
+        Tarjeta tarjeta = tarjeta("5103");
+        Operacion total = operacion(resumen(tarjeta), f, "DIESEL", "30.00", "52.50", "52.50", null);
+        Ticket uno = ticketRepository.save(ticketDeUnaLinea(tarjeta, f, "52.50", "30.00", "GASOLEO A"));
+        pasada();
+        assertThat(recargar(uno).getOperacionCotejada().getId()).isEqualTo(total.getId());
+        Ticket fotos = ticketRepository.save(conLineas(tarjeta, f.plusMinutes(2),
+                linea(f, "GASOLEO A", "20.00", "35.00"), linea(f, "GASOLEO A", "10.00", "17.50")));
+        pasada();
+        assertThat(ticketRepository.findByOperacionCotejadaIdActivos(total.getId()))
+                .extracting(Ticket::getId).containsExactly(uno.getId());
+        assertThat(recargar(uno).getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(recargar(fotos).getOperacionCotejada()).isNull();
+    }
+
+    @Test
+    @DisplayName("S2 + S5: un TARJETA_DISTINTA de 3 líneas con una línea vinculada a mano no pierde ese enlace al re-cotejarse, y recupera por litros la del gasóleo")
+    void tarjetaDistintaDeTresLineas_conservaElEnlaceManual() {
+        LocalDateTime f = LocalDateTime.of(2035, 3, 1, 9, 0);
+        TarjetaResumen r = resumen(tarjeta("4141"));
+        Operacion diesel = operacion(r, f, "DIESEL", "45.00", "81.41", "81.41", null);
+        Operacion adblue = operacion(r, f, "ADBLUE", "10.00", "18.00", "18.00", null);
+        Ticket ticket = ticketRepository.save(conLineas(tarjeta("9616"), f, linea(f, "GASOLEO A", "45.00", "81.41"),
+                linea(f, "ECO BLUE", "1", "18.00"), linea(f, "BOCADILLO", null, "4.50")));
+        pasada();
+        ticket = recargar(ticket);
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+        assertThat(ticket.getLineas().get(0).getOperacionCotejada().getId()).isEqualTo(diesel.getId());
+
+        ticketService.vincularOperacion(ticket.getId(), adblue.getId(), ticket.getLineas().get(1).getId());
+        pasada();
+
+        ticket = recargar(ticket);
+        assertThat(ticket.getLineas())
+                .extracting(l -> l.getOperacionCotejada() == null ? null : l.getOperacionCotejada().getId())
+                .as("%s/%s %s", ticket.getEstadoCotejo(), ticket.getTipoIncidencia(), ticket.getObservaciones())
+                .containsExactly(diesel.getId(), adblue.getId(), null);
+        assertThat(ticket.getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+    }
+
+    @Test
+    @DisplayName("S2: dos TARJETA_DISTINTA soltados en la misma pasada no se roban la operación: el que pierde la suya (la reclama su dueña) no coge la del otro")
+    void dosTarjetasDistintasSoltadas_noSeRoban() {
+        LocalDateTime f = LocalDateTime.of(2035, 4, 1, 9, 0);
+        Tarjeta duenaX = tarjeta("6101");
+        Operacion x = operacion(resumen(duenaX), f, "DIESEL", "45.00", "81.00", "81.00", null);
+        Operacion y = operacion(resumen(tarjeta("6102")), f.plusMinutes(20), "DIESEL", "45.01", "81.02", "81.02", null);
+        Ticket td1 = ticketRepository.save(tarjetaDistinta(tarjeta("6103"), f, x));
+        Ticket td2 = ticketRepository.save(tarjetaDistinta(tarjeta("6104"), f.plusMinutes(20), y));
+        Ticket duena = ticketRepository.save(ticketDeUnaLinea(duenaX, f, "81.00", "45.00", "GASOLEO A"));
+        pasada();
+        assertThat(recargar(duena).getOperacionCotejada().getId()).isEqualTo(x.getId());
+        Ticket r1 = recargar(td1);
+        Ticket r2 = recargar(td2);
+        assertThat(r2.getOperacionCotejada() == null ? null : r2.getOperacionCotejada().getId())
+                .as("td1 op=%s, td2 %s", r1.getOperacionCotejada() == null ? null : r1.getOperacionCotejada().getId(),
+                        r2.getTipoIncidencia())
+                .isEqualTo(y.getId());
+        assertThat(r1.getOperacionCotejada()).isNull();
+    }
+
+    @Test
+    @DisplayName("Lo cotejado a mano no se toca: un ticket de varias líneas vinculado a mano y un TARJETA_DISTINTA resuelto siguen igual aunque llegue la dueña")
+    void cotejadoAManoNoSeToca() {
+        LocalDateTime f = LocalDateTime.of(2035, 5, 1, 9, 0);
+        Tarjeta tarjeta = tarjeta("7101");
+        Operacion diesel = operacion(resumen(tarjeta), f, "DIESEL", "60.00", "99.00", "99.00", null);
+        Ticket aMano = ticketRepository.save(conLineas(tarjeta, f.plusHours(5),
+                linea(f.plusHours(5), "GASOLEO A", "30.00", "49.50"), linea(f.plusHours(5), "GASOLEO A", "30.00", "49.50")));
+        ticketService.vincularOperacion(aMano.getId(), diesel.getId(), null);
+
+        LocalDateTime g = LocalDateTime.of(2035, 5, 10, 9, 0);
+        Tarjeta duena = tarjeta("4142");
+        Operacion op = operacion(resumen(duena), g, "DIESEL", "45.00", "81.41", "81.41", null);
+        Ticket td = ticketRepository.save(ticketDeUnaLinea(tarjeta("9617"), g, "81.41", "45.00", "GASOLEO A"));
+        pasada();
+        assertThat(recargar(td).getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+        ticketService.resolverIncidencia(td.getId(), "confirmada");
+        ticketRepository.save(ticketDeUnaLinea(duena, g, "81.41", "45.00", "GASOLEO A"));
+        pasada();
+
+        Ticket m = recargar(aMano);
+        assertThat(m.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(m.getOperacionCotejada().getId()).isEqualTo(diesel.getId());
+        Ticket t = recargar(td);
+        assertThat(t.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(t.getOperacionCotejada().getId()).isEqualTo(op.getId());
+    }
+
     // ── helpers ──
 
     /** Flush y clear entre pasadas: cada una es una petición distinta, como «Re-cotejar». */
@@ -356,6 +479,43 @@ class CotejoLineasLitrosIT {
                         .precioLitro(new BigDecimal("1.859")).importeTotal(new BigDecimal("69.75")).build(),
                 TicketLinea.builder().ticket(t).fechaHora(f).producto("ECO BLUE").litros(new BigDecimal("1.00"))
                         .precioLitro(new BigDecimal("18.000")).importeTotal(new BigDecimal("18.00")).build()));
+        return t;
+    }
+
+    private Ticket ticketDeUnaLinea(Tarjeta tarjeta, LocalDateTime f, String importe, String litros, String producto) {
+        Ticket t = ticket(tarjeta, f, importe, litros);
+        t.setProducto(producto);
+        t.getLineas().add(TicketLinea.builder().ticket(t).fechaHora(f).producto(producto)
+                .litros(new BigDecimal(litros)).importeTotal(new BigDecimal(importe)).build());
+        return t;
+    }
+
+    /** Como lo deja el respaldo por litros: INCIDENCIA automática con la operación de otra tarjeta. */
+    private Ticket tarjetaDistinta(Tarjeta tarjeta, LocalDateTime f, Operacion op) {
+        Ticket t = ticketDeUnaLinea(tarjeta, f, "81.00", "45.00", "GASOLEO A");
+        t.setEstadoCotejo("INCIDENCIA");
+        t.setTipoIncidencia("TARJETA_DISTINTA");
+        t.setObservaciones("Auto-detectado: Tarjeta distinta: prueba");
+        t.setOperacionCotejada(op);
+        return t;
+    }
+
+    private TicketLinea linea(LocalDateTime f, String producto, String litros, String importe) {
+        return TicketLinea.builder().fechaHora(f).producto(producto).litros(litros == null ? null : new BigDecimal(litros))
+                .importeTotal(new BigDecimal(importe)).build();
+    }
+
+    /** Agregados como en createOcrValidado: importe y litros suman los de las líneas. */
+    private Ticket conLineas(Tarjeta tarjeta, LocalDateTime f, TicketLinea... lineas) {
+        Ticket t = ticket(tarjeta, f, "0", "0");
+        for (TicketLinea l : lineas) {
+            l.setTicket(t);
+            t.getLineas().add(l);
+            t.setImporteTotal(t.getImporteTotal().add(l.getImporteTotal()));
+            if (l.getLitros() != null) {
+                t.setLitros(t.getLitros().add(l.getLitros()));
+            }
+        }
         return t;
     }
 

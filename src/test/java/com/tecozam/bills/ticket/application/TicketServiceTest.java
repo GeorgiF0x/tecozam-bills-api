@@ -19,6 +19,7 @@ import com.tecozam.bills.ticket.domain.TipoGasto;
 import com.tecozam.bills.ticket.dto.CreateTicketManualRequest;
 import com.tecozam.bills.ticket.dto.CreateTicketOcrValidadoRequest;
 import com.tecozam.bills.ticket.dto.LineaOcrDTO;
+import com.tecozam.bills.ticket.dto.TicketDTO;
 import com.tecozam.bills.ticket.infrastructure.persistence.TicketLineaRepository;
 import com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository;
 import com.tecozam.bills.trabajador.domain.Trabajador;
@@ -2004,6 +2005,62 @@ class TicketServiceTest {
         assertThat(ticket.getOperacionCotejada()).isEqualTo(diesel);
         assertThat(ticket.getLineas()).extracting(TicketLinea::getOperacionCotejada).containsExactly(null, diesel);
         assertThat(ticket.getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    @Test
+    @DisplayName("S2, rendimiento: una subida sin candidatas no carga todas las INCIDENCIA; solo busca los TARJETA_DISTINTA con una operación de su tarjeta")
+    void createOcrValidado_sinCandidatas_noCargaTodasLasIncidencias() {
+        CreateTicketOcrValidadoRequest request = prepararSubida();
+
+        service.createOcrValidado("campo1", request, request.lineas(), List.of());
+
+        verify(ticketRepository, never()).findByEstadoCotejoIn(any());
+        verify(ticketRepository).findTarjetasDistintasConOperacionDe(eq("708011008022419012"), eq(200L),
+                eq(LocalDateTime.of(2026, 6, 5, 14, 23)), eq(LocalDateTime.of(2026, 6, 5, 18, 23)));
+    }
+
+    @Test
+    @DisplayName("S2: si el re-cotejo falla a medias en la subida, el TARJETA_DISTINTA soltado vuelve a tener su operación y el ticket nuevo sigue PENDIENTE sin enlazar")
+    void createOcrValidado_falloAlRecotejar_noDejaNadaAMedias() {
+        CreateTicketOcrValidadoRequest request = prepararSubida();
+        Operacion deSuTarjeta = Operacion.builder().conceptoUnificado("DIESEL")
+                .fechaHora(LocalDateTime.of(2026, 6, 5, 16, 23)).cantidad(new BigDecimal("28.56"))
+                .importe(new BigDecimal("52.30")).importeTotal(new BigDecimal("52.30")).build();
+        Ticket retenido = ticketReintentable("INCIDENCIA", "TARJETA_DISTINTA", "Auto-detectado: Tarjeta distinta: prueba");
+        retenido.setOperacionCotejada(deSuTarjeta);
+        // Antes la subida cargaba todas las INCIDENCIA; ahora solo las que tienen una operacion de su tarjeta
+        org.mockito.Mockito.lenient().when(ticketRepository.findByEstadoCotejoIn(List.of("INCIDENCIA"))).thenReturn(List.of(retenido));
+        org.mockito.Mockito.lenient().when(ticketRepository.findTarjetasDistintasConOperacionDe(any(), any(), any(), any()))
+                .thenReturn(List.of(retenido));
+        when(operacionRepository.findParaCotejoConTarjetaExacta(any(), any(), eq("708011008022419012"), any()))
+                .thenReturn(List.of(), List.of(deSuTarjeta));
+        org.mockito.Mockito.lenient().when(operacionRepository.findParaCotejoConTarjeta(any(), any(), eq("2025"), any()))
+                .thenThrow(new IllegalStateException("caída al re-cotejar el TARJETA_DISTINTA"));
+
+        var creado = service.createOcrValidado("campo1", request, request.lineas(), List.of());
+
+        assertThat(retenido.getOperacionCotejada()).isSameAs(deSuTarjeta);
+        assertThat(retenido.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(retenido.getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+        assertThat(creado.estadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(creado.lineas()).extracting(TicketDTO.TicketLineaDTO::operacionCotejadaId).containsOnlyNulls();
+    }
+
+    /** Subida OCR de campo1 con la tarjeta 200: una línea de gasóleo, 28,56 L y 52,30 € el 05/06/2026 a las 16:23. */
+    private CreateTicketOcrValidadoRequest prepararSubida() {
+        UsuarioCampo campo = new UsuarioCampo();
+        campo.setUsername("campo1");
+        campo.setTrabajador(trabajador);
+        when(usuarioCampoRepository.findByUsername("campo1")).thenReturn(Optional.of(campo));
+        when(tarjetaRepository.findById(200L)).thenReturn(Optional.of(tarjeta));
+        when(tarjetaAsignacionRepository.findActivaByTarjetaIdAndTrabajadorId(eq(200L), eq(2L), any(LocalDate.class)))
+                .thenReturn(Optional.of(new TarjetaAsignacion()));
+        when(vehiculoRepository.findById(1L)).thenReturn(Optional.of(vehiculo));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        return new CreateTicketOcrValidadoRequest(
+                200L, null, CategoriaRecurso.VEHICULO, 1L, 5L, null, TipoGasto.COMBUSTIBLE,
+                List.of(new LineaOcrDTO(0, "E.S. PRUEBA", LocalDateTime.of(2026, 6, 5, 16, 23), "GASOLEO", null, null, null,
+                        new BigDecimal("28.56"), new BigDecimal("1.831"), new BigDecimal("52.30"))));
     }
 
     private static final java.util.concurrent.atomic.AtomicLong SECUENCIA = new java.util.concurrent.atomic.AtomicLong(800);
