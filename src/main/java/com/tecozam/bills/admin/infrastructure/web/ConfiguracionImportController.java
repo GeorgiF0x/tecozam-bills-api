@@ -24,17 +24,21 @@ public class ConfiguracionImportController {
     private final ConfiguracionImportService configuracionImportService;
 
     @GetMapping
-    @Operation(summary = "Consultar modo de import", description = "Indica si el import de listados/facturas usa LLM o el parser determinista")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR', 'CONSULTA')")
+    @Operation(summary = "Consultar configuracion de import y cotejo",
+            description = "Indica si el import de listados/facturas usa LLM o el parser determinista, y el margen de importe del cotejo (%)")
     public ConfiguracionImportDTO obtener() {
         return configuracionImportService.obtener();
     }
 
     @PutMapping
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Cambiar modo de import", description = "Activa o desactiva el modo LLM para el import de listados y facturas/extracto")
+    @Operation(summary = "Cambiar configuracion de import y cotejo",
+            description = "Activa o desactiva el modo LLM y fija el margen de importe del cotejo (1-15 %). Lo que no se envia se conserva")
     public ConfiguracionImportDTO actualizar(
             @Valid @RequestBody UpdateConfiguracionImportRequest request,
             Authentication authentication) {
-        return configuracionImportService.actualizar(request.modoLlmActivo(), authentication.getName());
+        return configuracionImportService.actualizar(request.modoLlmActivo(), request.margenImportePct(),
+                authentication.getName());
     }
 }

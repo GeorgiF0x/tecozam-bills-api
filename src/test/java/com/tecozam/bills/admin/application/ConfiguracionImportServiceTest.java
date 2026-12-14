@@ -54,7 +54,7 @@ class ConfiguracionImportServiceTest {
         when(configuracionImportRepository.save(any(ConfiguracionImport.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        ConfiguracionImportDTO dto = service.actualizar(true, "admin1");
+        ConfiguracionImportDTO dto = service.actualizar(true, null, "admin1");
 
         ArgumentCaptor<ConfiguracionImport> captor = ArgumentCaptor.forClass(ConfiguracionImport.class);
         verify(configuracionImportRepository).save(captor.capture());
@@ -78,5 +78,28 @@ class ConfiguracionImportServiceTest {
         ConfiguracionImportDTO dto = service.obtener();
 
         assertThat(dto.modoLlmActivo()).isTrue();
+    }
+
+    @Test
+    @DisplayName("v1.0.24, S1: el margen de importe del cotejo se guarda; lo que no llega (modoLlmActivo null) se conserva")
+    void actualizar_margenDeImporte_conservaLoDemas() {
+        when(configuracionImportRepository.findAll()).thenReturn(List.of(configuracion));
+        when(configuracionImportRepository.save(any(ConfiguracionImport.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ConfiguracionImportDTO dto = service.actualizar(null, 8, "admin1");
+
+        assertThat(configuracion.getMargenImportePct()).isEqualTo(8);
+        assertThat(configuracion.isModoLlmActivo()).isFalse();
+        assertThat(dto.margenImportePct()).isEqualTo(8);
+        assertThat(dto.modoLlmActivo()).isFalse();
+    }
+
+    @Test
+    @DisplayName("v1.0.24, S1: por defecto el margen de importe es el 5 % de siempre")
+    void obtener_margenPorDefecto() {
+        when(configuracionImportRepository.findAll()).thenReturn(List.of(configuracion));
+
+        assertThat(service.obtener().margenImportePct()).isEqualTo(5);
     }
 }

@@ -16,6 +16,7 @@ import java.util.List;
  * tarjetas y de facturas/extracto usa el parser determinista de siempre
  * (por defecto) o un LLM. Cambiar este valor tiene impacto financiero real
  * (ver odd/tasks/import-llm-switch.md), por eso cada cambio queda en el log.
+ * Guarda tambien el margen de importe del cotejo (v1.0.24, S1), que lee TicketService.
  */
 @Service
 @Transactional
@@ -30,22 +31,23 @@ public class ConfiguracionImportService {
         return toDTO(obtenerEntidad());
     }
 
-    public ConfiguracionImportDTO actualizar(boolean modoLlmActivo, String usuario) {
+    /** Cambio parcial: lo que llega a null conserva su valor. */
+    public ConfiguracionImportDTO actualizar(Boolean modoLlmActivo, Integer margenImportePct, String usuario) {
         ConfiguracionImport configuracion = obtenerEntidad();
 
-        boolean cambioDeEstado = configuracion.isModoLlmActivo() != modoLlmActivo;
-
-        configuracion.setModoLlmActivo(modoLlmActivo);
+        if (modoLlmActivo != null && configuracion.isModoLlmActivo() != modoLlmActivo) {
+            configuracion.setModoLlmActivo(modoLlmActivo);
+            log.info("Modo LLM de import {} por {}", modoLlmActivo ? "ACTIVADO" : "DESACTIVADO", usuario);
+        }
+        if (margenImportePct != null && configuracion.getMargenImportePct() != margenImportePct) {
+            log.info("Margen de importe del cotejo: {} % -> {} % por {}",
+                    configuracion.getMargenImportePct(), margenImportePct, usuario);
+            configuracion.setMargenImportePct(margenImportePct);
+        }
         configuracion.setActualizadoEn(LocalDateTime.now());
         configuracion.setActualizadoPor(usuario);
 
-        configuracion = configuracionImportRepository.save(configuracion);
-
-        if (cambioDeEstado) {
-            log.info("Modo LLM de import {} por {}", modoLlmActivo ? "ACTIVADO" : "DESACTIVADO", usuario);
-        }
-
-        return toDTO(configuracion);
+        return toDTO(configuracionImportRepository.save(configuracion));
     }
 
     /**
@@ -67,6 +69,7 @@ public class ConfiguracionImportService {
         return new ConfiguracionImportDTO(
                 configuracion.isModoLlmActivo(),
                 configuracion.getActualizadoEn(),
-                configuracion.getActualizadoPor());
+                configuracion.getActualizadoPor(),
+                configuracion.getMargenImportePct());
     }
 }
