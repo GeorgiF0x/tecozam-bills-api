@@ -23,6 +23,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -153,6 +154,7 @@ public class Ticket extends BaseEntity {
      */
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id") // «Línea N» de las incidencias del cotejo es la N-esima en este orden
+    @BatchSize(size = 50) // el cotejo recorre las lineas de todos los tickets: sin esto, una consulta por ticket
     @Builder.Default
     private List<TicketLinea> lineas = new ArrayList<>();
 

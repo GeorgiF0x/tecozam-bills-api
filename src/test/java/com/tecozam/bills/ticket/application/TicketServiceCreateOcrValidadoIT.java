@@ -14,6 +14,7 @@ import com.tecozam.bills.tarjeta.domain.Tarjeta;
 import com.tecozam.bills.tarjeta.domain.TarjetaAsignacion;
 import com.tecozam.bills.tarjeta.infrastructure.persistence.TarjetaAsignacionRepository;
 import com.tecozam.bills.tarjeta.infrastructure.persistence.TarjetaRepository;
+import com.tecozam.bills.ticket.domain.Ticket;
 import com.tecozam.bills.ticket.dto.CreateTicketOcrValidadoRequest;
 import com.tecozam.bills.ticket.dto.LineaOcrDTO;
 import com.tecozam.bills.ticket.dto.TicketDTO;
@@ -66,6 +67,7 @@ class TicketServiceCreateOcrValidadoIT {
     @Autowired private FacturaRepository facturaRepository;
     @Autowired private TarjetaResumenRepository tarjetaResumenRepository;
     @Autowired private com.tecozam.bills.factura.infrastructure.persistence.OperacionRepository operacionRepository;
+    @Autowired private com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository ticketRepository;
 
     private final List<String> ficherosEscritos = new ArrayList<>();
 
@@ -302,6 +304,149 @@ class TicketServiceCreateOcrValidadoIT {
 
         assertThat(resultado.requiereRevisionManual()).isTrue();
         assertThat(resultado.observaciones()).contains("Revisar:").contains("estaciones distintas");
+    }
+
+    /**
+     * T6 (odd/tasks/ticket-multi-foto.md), restaurado en la v1.0.24 (A1): N fotos
+     * de un ticket pueden ser UNA compra real = UNA operacion en la factura (p.ej.
+     * gasoleo partido en 2 fotos por ser un ticket largo). Si el cotejo por lineas
+     * no las cuadra, el total del ticket contra esa unica operacion si.
+     */
+    @Test
+    @DisplayName("createOcrValidado con 2 lineas se cateja automaticamente contra la UNICA operacion real que corresponde a la compra completa")
+    void ticketDeVariasLineasSeCotejaContraLaOperacionRealDelImporteAgregado() throws Exception {
+        Proveedor proveedor = proveedorRepository.findByCodigo("REPSOL")
+                .orElseGet(() -> proveedorRepository.save(Proveedor.builder()
+                        .codigo("REPSOL").nombre("REPSOL").activo(true).build()));
+
+        Tarjeta tarjeta = tarjetaRepository.save(Tarjeta.builder()
+                .numeroTarjeta("9998887776665556")
+                .alias("TARJETA TEST COTEJO TOTAL MULTIFOTO")
+                .proveedor(proveedor)
+                .build());
+
+        Trabajador trabajador = trabajadorRepository.save(Trabajador.builder()
+                .nombre("Test").apellidos("CotejoTotalMultifoto")
+                .email("test-cotejo-total-multifoto-" + System.nanoTime() + "@tecozam.test")
+                .build());
+
+        usuarioCampoRepository.save(UsuarioCampo.builder()
+                .username("test-ocr-cotejo-total-multifoto")
+                .password("irrelevante")
+                .trabajador(trabajador)
+                .build());
+
+        tarjetaAsignacionRepository.save(TarjetaAsignacion.builder()
+                .tarjeta(tarjeta)
+                .trabajador(trabajador)
+                .fechaDesde(LocalDate.now().minusDays(1))
+                .build());
+
+        Vehiculo vehiculo = vehiculoRepository.save(Vehiculo.builder()
+                .matricula("1234TCT")
+                .tipo("TURISMO")
+                .categoria(CategoriaRecurso.VEHICULO)
+                .build());
+
+        LocalDateTime fecha1 = LocalDateTime.now().minusHours(2);
+        LocalDateTime fecha2 = LocalDateTime.now().minusHours(1).minusMinutes(50);
+        // 2 fotos del MISMO ticket (misma compra): la suma de sus importes
+        // (35.00 + 17.50 = 52.50) es lo que debe casar contra la operacion real.
+        List<LineaOcrDTO> lineas = List.of(
+                new LineaOcrDTO(0, "ESTACION TEST COTEJO", fecha1, "GASOLEO", "REC-C1", null, null,
+                        new BigDecimal("20.00"), new BigDecimal("1.750"), new BigDecimal("35.00")),
+                new LineaOcrDTO(1, "ESTACION TEST COTEJO", fecha2, "GASOLEO", null, null, null,
+                        new BigDecimal("10.00"), new BigDecimal("1.750"), new BigDecimal("17.50")));
+
+        // La Operacion real de la factura: UNA sola linea por la compra completa.
+        Factura factura = facturaRepository.save(Factura.builder()
+                .proveedor(proveedor)
+                .numFactura("TEST-COTEJO-TOTAL-MULTIFOTO")
+                .build());
+        TarjetaResumen resumen = tarjetaResumenRepository.save(TarjetaResumen.builder()
+                .factura(factura)
+                .numTarjeta(tarjeta.getNumeroTarjeta())
+                .build());
+        Operacion total = operacionRepository.save(Operacion.builder()
+                .tarjetaResumen(resumen)
+                .factura(factura)
+                .establecimiento("ESTACION TEST COTEJO")
+                .conceptoUnificado("Gasoleo A")
+                .fechaHora(fecha1)
+                .importeTotal(new BigDecimal("52.50"))
+                .cantidad(new BigDecimal("30.00"))
+                .build());
+
+        CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
+                tarjeta.getId(), null, CategoriaRecurso.VEHICULO, vehiculo.getId(), 1L, 12345,
+                com.tecozam.bills.ticket.domain.TipoGasto.COMBUSTIBLE, null);
+
+        List<MultipartFile> fotos = List.of(
+                new MockMultipartFile("imagenes", "foto0.jpg", "image/jpeg", "foto-cotejo-total-0".getBytes()),
+                new MockMultipartFile("imagenes", "foto1.jpg", "image/jpeg", "foto-cotejo-total-1".getBytes()));
+
+        TicketDTO resultado = ticketService.createOcrValidado("test-ocr-cotejo-total-multifoto", request, lineas, fotos);
+        ticketLineaRepository.findByTicketId(resultado.id()).forEach(l -> ficherosEscritos.add(l.getFotoUrl()));
+
+        assertThat(resultado.estadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(resultado.operacionCotejadaId()).isEqualTo(total.getId());
+        assertThat(resultado.lineas()).extracting(TicketDTO.TicketLineaDTO::operacionCotejadaId)
+                .containsExactly(total.getId(), total.getId());
+    }
+
+    /**
+     * v1.0.24, S2 (B2): la subida del dueño de la tarjeta recupera al instante su
+     * operacion aunque la tenga un TARJETA_DISTINTA automatico de otra tarjeta, que
+     * la suelta; sin esperar a «Re-cotejar».
+     */
+    @Test
+    @DisplayName("createOcrValidado del dueño de la tarjeta se queda su operación aunque la tuviera un TARJETA_DISTINTA automático, que la suelta")
+    void duenoSubeSuTicket_recuperaLaOperacionDeUnTarjetaDistinta() throws Exception {
+        Proveedor proveedor = proveedorRepository.findByCodigo("REPSOL")
+                .orElseGet(() -> proveedorRepository.save(Proveedor.builder()
+                        .codigo("REPSOL").nombre("REPSOL").activo(true).build()));
+        Tarjeta duena = tarjetaRepository.save(Tarjeta.builder()
+                .numeroTarjeta("9998887776664141").alias("TARJETA TEST DUENA").proveedor(proveedor).build());
+        Tarjeta otraTarjeta = tarjetaRepository.save(Tarjeta.builder()
+                .numeroTarjeta("9998887776669616").alias("TARJETA TEST OTRA").proveedor(proveedor).build());
+        Trabajador trabajador = trabajadorRepository.save(Trabajador.builder()
+                .nombre("Test").apellidos("Duena")
+                .email("test-duena-" + System.nanoTime() + "@tecozam.test")
+                .build());
+        usuarioCampoRepository.save(UsuarioCampo.builder()
+                .username("test-ocr-duena").password("irrelevante").trabajador(trabajador).build());
+        tarjetaAsignacionRepository.save(TarjetaAsignacion.builder()
+                .tarjeta(duena).trabajador(trabajador).fechaDesde(LocalDate.now().minusDays(1)).build());
+        Vehiculo vehiculo = vehiculoRepository.save(Vehiculo.builder()
+                .matricula("1234TDA").tipo("TURISMO").categoria(CategoriaRecurso.VEHICULO).build());
+
+        LocalDateTime fecha = LocalDateTime.now().minusHours(3);
+        Factura factura = facturaRepository.save(Factura.builder()
+                .proveedor(proveedor).numFactura("TEST-DUENA").build());
+        TarjetaResumen resumen = tarjetaResumenRepository.save(TarjetaResumen.builder()
+                .factura(factura).numTarjeta(duena.getNumeroTarjeta()).build());
+        Operacion op = operacionRepository.save(Operacion.builder()
+                .tarjetaResumen(resumen).factura(factura).establecimiento("ESTACION TEST DUENA")
+                .conceptoUnificado("Gasoleo A").fechaHora(fecha)
+                .importeTotal(new BigDecimal("81.41")).cantidad(new BigDecimal("45.00")).build());
+        Ticket otro = ticketRepository.save(Ticket.builder().origen("MANUAL").estacion("ESTACION TEST DUENA")
+                .estadoCotejo("PENDIENTE").tarjeta(otraTarjeta).fechaHora(fecha)
+                .importeTotal(new BigDecimal("81.41")).litros(new BigDecimal("45.00")).build());
+        ticketService.cotejarPendientes();
+        assertThat(otro.getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+
+        CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
+                duena.getId(), null, CategoriaRecurso.VEHICULO, vehiculo.getId(), 1L, 12345,
+                com.tecozam.bills.ticket.domain.TipoGasto.COMBUSTIBLE, null);
+        List<LineaOcrDTO> lineas = List.of(new LineaOcrDTO(0, "ESTACION TEST DUENA", fecha.plusMinutes(5), "GASOLEO",
+                "REC-DUENA", null, null, new BigDecimal("45.00"), new BigDecimal("1.809"), new BigDecimal("81.41")));
+
+        TicketDTO resultado = ticketService.createOcrValidado("test-ocr-duena", request, lineas, List.of());
+
+        assertThat(resultado.estadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(resultado.operacionCotejadaId()).isEqualTo(op.getId());
+        assertThat(otro.getOperacionCotejada()).isNull();
+        assertThat(otro.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
     }
 
     /**

@@ -341,14 +341,21 @@ public class TicketService {
      * {@link #esReintentable}). Asi un ticket cuya operacion llega en una
      * factura posterior se coteja solo al importarla (caso real ticket #508,
      * odd/tasks/paquete-cotejo-b.md S1). El respaldo por litros en otra tarjeta
-     * (v1.0.24, S2) va al final, cuando cada tarjeta ya se ha quedado con lo suyo.
+     * (v1.0.24, S2) va al final, cuando cada tarjeta ya se ha quedado con lo suyo;
+     * por eso los TARJETA_DISTINTA automaticos sueltan antes la operacion que tienen.
      */
     public CotejoResultDTO cotejarPendientes() {
         List<Ticket> pendientes = ticketRepository.findByEstadoCotejo("PENDIENTE");
+        // Las lineas, ya y por lotes (@BatchSize): tras el flush que hace cada consulta del cotejo se cargarian de una en una
+        pendientes.forEach(t -> t.getLineas().size());
         // Se cargan antes de procesar los PENDIENTE: los que este mismo cotejo
         // deje en SIN_COINCIDENCIA/INCIDENCIA no se reintentan en la misma pasada.
-        List<Ticket> reintentables = ticketRepository.findByEstadoCotejoIn(List.of("SIN_COINCIDENCIA", "INCIDENCIA", "MULTIPLE"))
+        List<Ticket> candidatos = ticketRepository.findByEstadoCotejoIn(List.of("SIN_COINCIDENCIA", "INCIDENCIA", "MULTIPLE"))
                 .stream().filter(this::esReintentable).toList();
+        candidatos.forEach(t -> t.getLineas().size());
+        List<Ticket> tarjetasDistintas = soltarTarjetasDistintas(candidatos);
+        List<Ticket> reintentables = candidatos.stream()
+                .filter(t -> !"TARJETA_DISTINTA".equals(t.getTipoIncidencia())).toList();
         Usuario gestorDefault = findGestorDefault();
         int margen = margenImportePct();
 
@@ -403,6 +410,18 @@ public class TicketService {
             aGuardar.add(ticket);
         }
 
+        // Despues de que cada tarjeta haya buscado lo suyo y antes del respaldo por litros de los demas
+        for (Ticket ticket : tarjetasDistintas) {
+            recotejarTarjetaDistinta(ticket, gestorDefault, margen);
+            switch (ticket.getEstadoCotejo()) {
+                case "COTEJADO" -> cotejados++;
+                case "MULTIPLE" -> multiples++;
+                case "SIN_COINCIDENCIA" -> sinCoincidencia++;
+                default -> incidencias++;
+            }
+            aGuardar.add(ticket);
+        }
+
         for (Ticket ticket : pendientesSinCandidatas) {
             if (cotejar(ticket, gestorDefault, margen, true) == Resultado.ENLAZADO) {
                 incidencias++; // TARJETA_DISTINTA: nunca COTEJADO directo
@@ -412,22 +431,9 @@ public class TicketService {
                 // Resuelto a mano sin operacion («pagado en efectivo»): no se reabre; solo cambia si aparece su operacion
                 continue;
             }
-            // No match at all → try wider search (±24h). Mantiene la misma
-            // prioridad tarjeta>importe que la busqueda estricta: antes esta
-            // busqueda ampliada ignoraba la tarjeta por completo y podia
-            // etiquetar SIN_COINCIDENCIA basandose en una operacion de OTRA
-            // tarjeta que por casualidad caia cerca en fecha/importe.
-            LocalDateTime desde = ticket.getFechaHora().minusHours(24);
-            LocalDateTime hasta = ticket.getFechaHora().plusHours(24);
-            if (buscarCandidatas(ticket, ticket.getImporteTotal(), desde, hasta).isEmpty()) {
-                // No operation found → auto-incident. Mismo prefijo y tipo: sigue siendo reintentable
-                boolean soloAnuladas = !buscarPorNiveles(ticket, ticket.getImporteTotal(), desde, hasta, lista -> lista).isEmpty();
-                abrirIncidenciaAutomatica(ticket, "OPERACION_NO_EXISTE", soloAnuladas
-                        ? "en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
-                        : "no se encontró operación coincidente en ±24h", gestorDefault);
+            if (sinOperacion(ticket, gestorDefault)) {
                 incidencias++;
             } else {
-                ticket.setEstadoCotejo("SIN_COINCIDENCIA");
                 sinCoincidencia++;
             }
         }
@@ -468,6 +474,61 @@ public class TicketService {
         return new CotejoResultDTO(cotejados, 0, sinCoincidencia, incidencias, multiples);
     }
 
+    /**
+     * Sin operacion en ±2 h: busqueda ampliada (±24h) con la misma prioridad tarjeta>importe
+     * que la estricta (antes ignoraba la tarjeta y podia etiquetar SIN_COINCIDENCIA por una
+     * operacion de OTRA tarjeta que caia cerca). Si hay algo, SIN_COINCIDENCIA; si no,
+     * incidencia OPERACION_NO_EXISTE, que sigue siendo reintentable. true si abre incidencia.
+     */
+    private boolean sinOperacion(Ticket ticket, Usuario responsable) {
+        LocalDateTime desde = ticket.getFechaHora().minusHours(24);
+        LocalDateTime hasta = ticket.getFechaHora().plusHours(24);
+        if (!buscarCandidatas(ticket, ticket.getImporteTotal(), desde, hasta).isEmpty()) {
+            ticket.setEstadoCotejo("SIN_COINCIDENCIA");
+            return false;
+        }
+        boolean soloAnuladas = !buscarPorNiveles(ticket, ticket.getImporteTotal(), desde, hasta, lista -> lista).isEmpty();
+        abrirIncidenciaAutomatica(ticket, "OPERACION_NO_EXISTE", soloAnuladas
+                ? "en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
+                : "no se encontró operación coincidente en ±24h", responsable);
+        return true;
+    }
+
+    /**
+     * Un TARJETA_DISTINTA automatico solo retiene la operacion hasta que la reclama su tarjeta
+     * (lo que promete {@link #esReintentable}): se suelta antes de cotejar y luego se re-coteja
+     * con {@link #recotejarTarjetaDistinta}. Devuelve los soltados.
+     */
+    private List<Ticket> soltarTarjetasDistintas(List<Ticket> tickets) {
+        List<Ticket> soltados = tickets.stream()
+                .filter(t -> "TARJETA_DISTINTA".equals(t.getTipoIncidencia()) && esReintentable(t))
+                .toList();
+        soltados.forEach(this::soltarOperaciones);
+        return soltados;
+    }
+
+    /**
+     * Re-coteja un TARJETA_DISTINTA soltado: su tarjeta y, si no, el respaldo por litros, que
+     * le devuelve la operacion si nadie la ha reclamado. Si ya es de su duena, queda como
+     * cualquier ticket sin operacion.
+     */
+    private void recotejarTarjetaDistinta(Ticket ticket, Usuario gestorDefault, int margen) {
+        Usuario responsable = responsableDe(ticket, gestorDefault);
+        Resultado resultado = cotejar(ticket, responsable, margen, false);
+        if (resultado == Resultado.SIN_CANDIDATAS) {
+            resultado = cotejar(ticket, responsable, margen, true);
+        }
+        if (resultado == Resultado.MULTIPLE) {
+            ticket.setEstadoCotejo("MULTIPLE");
+            limpiarIncidenciaAutomatica(ticket);
+        } else if (resultado == Resultado.SIN_CANDIDATAS) {
+            limpiarIncidenciaAutomatica(ticket);
+            sinOperacion(ticket, responsable);
+        } else if ("COTEJADO".equals(ticket.getEstadoCotejo())) {
+            limpiarIncidenciaAutomatica(ticket);
+        }
+    }
+
     /** No deshacer una reasignacion humana: el responsable actual manda. */
     private Usuario responsableDe(Ticket ticket, Usuario gestorDefault) {
         return ticket.getAsignadoA() != null ? ticket.getAsignadoA() : gestorDefault;
@@ -496,8 +557,10 @@ public class TicketService {
             return false;
         }
         if (ticket.getOperacionCotejada() == null) {
+            // TARJETA_DISTINTA sin operacion: soltada y sin re-cotejar (un fallo en la subida); el siguiente lo arregla
             return "OPERACION_NO_EXISTE".equals(ticket.getTipoIncidencia())
-                    || "SIN_COTEJAR_1_MES".equals(ticket.getTipoIncidencia());
+                    || "SIN_COTEJAR_1_MES".equals(ticket.getTipoIncidencia())
+                    || "TARJETA_DISTINTA".equals(ticket.getTipoIncidencia());
         }
         return "TARJETA_DISTINTA".equals(ticket.getTipoIncidencia()) || ticket.getLineas().size() > 1;
     }
@@ -651,8 +714,11 @@ public class TicketService {
     /** Lo que se coteja contra una operacion: el ticket entero o una de sus lineas (v1.0.24, S5). */
     private record Objetivo(BigDecimal importe, BigDecimal litros, LocalDateTime fechaHora, FamiliaProducto familia) {
 
+        /** La familia, de su unica linea o del producto del ticket: el respaldo por litros solo vale para combustible. */
         static Objetivo delTicket(Ticket t) {
-            return new Objetivo(t.getImporteTotal(), t.getLitros(), t.getFechaHora(), null);
+            String producto = t.getLineas().size() == 1 ? t.getLineas().get(0).getProducto() : null;
+            return new Objetivo(t.getImporteTotal(), t.getLitros(), t.getFechaHora(),
+                    FamiliaProducto.reconocer(producto != null ? producto : t.getProducto()));
         }
 
         static Objetivo deLinea(TicketLinea l, Ticket t) {
@@ -709,14 +775,16 @@ public class TicketService {
      * (gasoleo + AdBlue, misma referencia y hora en Repsol), asi que cada linea se
      * coteja con la suya: misma familia de producto, en ±2 h de su hora, eligiendo
      * por litros, importe y hora. Las de combustible eligen primero. COTEJADO si
-     * todas tienen operacion y ninguna discrepa; si no, INCIDENCIA diciendo que
-     * lineas fallan. El ticket se queda con la operacion de la linea principal.
+     * todas tienen operacion y ninguna discrepa, o si una sola operacion cuadra con el
+     * total (ver {@link #operacionDelTotal}); si no, INCIDENCIA diciendo que lineas
+     * fallan. El ticket se queda con la operacion de la linea principal.
      */
     private Resultado cotejarPorLineas(Ticket ticket, Usuario responsable, int margenPct, boolean porLitros) {
         List<TicketLinea> lineas = ticket.getLineas();
         Enlace[] enlaces = new Enlace[lineas.size()];
         // Por identidad: Operacion es @Data y dos distintas pueden ser equals
         java.util.Set<Operacion> usadas = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        boolean conservaEnlaces = false;
         for (int i : ordenPrincipalPrimero(lineas)) {
             Objetivo objetivo = Objetivo.deLinea(lineas.get(i), ticket);
             List<Operacion> candidatas = (porLitros
@@ -727,19 +795,17 @@ public class TicketService {
             Operacion elegida = porLitros
                     ? (candidatas.size() == 1 ? candidatas.get(0) : null)
                     : elegirMejorCandidata(candidatas, objetivo);
+            Operacion actual = lineas.get(i).getOperacionCotejada();
+            if (elegida == null && !porLitros && actual != null && !usadas.contains(actual)) {
+                // La busqueda no da con ella (p. ej. vinculada a mano a otra tarjeta): re-cotejar no la quita
+                elegida = actual;
+                conservaEnlaces = true;
+            }
             if (elegida != null) {
                 usadas.add(elegida);
             }
             enlaces[i] = new Enlace(objetivo, elegida, !porLitros && elegida == null && !candidatas.isEmpty());
         }
-
-        if (usadas.isEmpty()) {
-            return java.util.Arrays.stream(enlaces).anyMatch(Enlace::ambigua) ? Resultado.MULTIPLE : Resultado.SIN_CANDIDATAS;
-        }
-        for (int i = 0; i < enlaces.length; i++) {
-            lineas.get(i).setOperacionCotejada(enlaces[i].operacion());
-        }
-        ticket.setOperacionCotejada(operacionPrincipal(ticket));
 
         String tipo = porLitros ? "TARJETA_DISTINTA" : null;
         List<String> fallos = new ArrayList<>();
@@ -765,12 +831,43 @@ public class TicketService {
                         producto == null || producto.isBlank() ? "sin producto" : producto.trim(), motivo));
             }
         }
+
+        if (!porLitros && !fallos.isEmpty() && !conservaEnlaces) {
+            Operacion delTotal = operacionDelTotal(ticket, margenPct);
+            if (delTotal != null) {
+                lineas.forEach(l -> l.setOperacionCotejada(delTotal));
+                ticket.setOperacionCotejada(delTotal);
+                ticket.setEstadoCotejo("COTEJADO");
+                return Resultado.ENLAZADO;
+            }
+        }
+        if (usadas.isEmpty()) {
+            return java.util.Arrays.stream(enlaces).anyMatch(Enlace::ambigua) ? Resultado.MULTIPLE : Resultado.SIN_CANDIDATAS;
+        }
+        for (int i = 0; i < enlaces.length; i++) {
+            lineas.get(i).setOperacionCotejada(enlaces[i].operacion());
+        }
+        ticket.setOperacionCotejada(operacionPrincipal(ticket));
         if (fallos.isEmpty()) {
             ticket.setEstadoCotejo("COTEJADO");
         } else {
             abrirIncidenciaAutomatica(ticket, tipo, String.join("; ", fallos), responsable);
         }
         return Resultado.ENLAZADO;
+    }
+
+    /**
+     * Varias fotos de una misma compra, o la factura sin desglosar, son UNA operacion por el
+     * total del ticket. Si una sola de las candidatas (su tarjeta, ±2 h) cuadra con el ticket
+     * entero, es esa, como en la v1.0.23; si cuadran varias o ninguna, null.
+     */
+    private Operacion operacionDelTotal(Ticket ticket, int margenPct) {
+        Objetivo total = Objetivo.delTicket(ticket);
+        List<Operacion> cuadran = buscarCandidatas(ticket, total.importe(),
+                total.fechaHora().minusHours(2), total.fechaHora().plusHours(2)).stream()
+                .filter(op -> detectarDiscrepancia(total, op, margenPct) == null)
+                .toList();
+        return cuadran.size() == 1 ? cuadran.get(0) : null;
     }
 
     /** Indices de las lineas, las de combustible primero y de mayor a menor importe: la primera es la principal. */
@@ -816,10 +913,13 @@ public class TicketService {
      * v1.0.24, S2, respaldo: la tarjeta del ticket no tiene nada en ±2 h (el operario
      * eligio otra, caso #537) o el ticket no tiene tarjeta. Operaciones de combustible
      * de cualquier tarjeta con los mismos litros (±0,02 L); solo vale si queda una.
-     * Un ticket resuelto a mano sin operacion no se reabre por esto.
+     * Solo para combustible (o producto desconocido) y contra su misma familia: 20 L
+     * de AdBlue no son 20 L de gasoleo. Un ticket resuelto a mano sin operacion no se
+     * reabre por esto.
      */
     private List<Operacion> buscarPorLitros(Ticket ticket, Objetivo objetivo) {
-        if (ticket.getResueltoEn() != null || objetivo.litros() == null || objetivo.litros().signum() <= 0) {
+        if (ticket.getResueltoEn() != null || objetivo.litros() == null || objetivo.litros().signum() <= 0
+                || (objetivo.familia() != null && !objetivo.familia().esCombustible())) {
             return List.of();
         }
         return sinAnulaciones(operacionRepository.findParaCotejoPorLitros(
@@ -1330,6 +1430,17 @@ public class TicketService {
             Usuario gestorDefault = findGestorDefault();
             int margen = margenImportePct();
             Resultado resultado = cotejar(ticket, gestorDefault, margen, false);
+            if (resultado == Resultado.SIN_CANDIDATAS) {
+                // Puede tenerla un TARJETA_DISTINTA automatico: como en el lote, gana la de su tarjeta
+                List<Ticket> tarjetasDistintas = soltarTarjetasDistintas(ticketRepository.findByEstadoCotejoIn(List.of("INCIDENCIA")));
+                if (!tarjetasDistintas.isEmpty()) {
+                    resultado = cotejar(ticket, gestorDefault, margen, false);
+                    for (Ticket otro : tarjetasDistintas) {
+                        recotejarTarjetaDistinta(otro, gestorDefault, margen);
+                    }
+                    ticketRepository.saveAll(tarjetasDistintas);
+                }
+            }
             if (resultado == Resultado.SIN_CANDIDATAS) {
                 resultado = cotejar(ticket, gestorDefault, margen, true);
             }
