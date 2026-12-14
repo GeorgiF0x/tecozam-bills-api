@@ -37,8 +37,8 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 
 - [x] T1 (S2, S5, S4, S1 en el backend): commits ef71667 y 41d5000. cotejo por línea y por litros, «Tarjeta distinta», margen leído de la configuración y validador de OCR. Migración V43. Ruta: delegada (Writer trigger a, en paralelo con T2; superficie `ticket/**`, `factura/infrastructure/persistence/OperacionRepository`, `admin/**` de configuración).
 - [x] T2 (S3, backend): commit 8ba6187, merge bd76302. marca de tarjeta creada desde factura, sugerencia de trabajador y endpoint de aviso. Migración V44. Ruta: delegada en un worktree (Writer trigger a; superficie `tarjeta/**`, `factura/application/FacturaService`).
-- [ ] T3 (S1, S3, S5, web): enlaces por línea en el detalle del ticket, margen en Configuración, aviso y marca de tarjetas nuevas. Ruta: según el tamaño, después de T1 y T2.
-- [ ] T4 (S2, S5, pruebas): ampliar `regresion/api/cotejo-matriz` con los casos de varias líneas, litros y tarjeta distinta. Ruta: inline o delegada.
+- [x] T3 (S1, S2, S3, S5, web): commit web dc40bd3 en `feat/v1024-cotejo-lineas`. Incluye los enlaces por línea en el detalle del ticket, la etiqueta «Tarjeta distinta», el margen en Configuración, y el aviso y la marca de tarjetas nuevas. Ruta: delegada (Writer trigger a, en paralelo con el verificador del backend). Riesgo: ítem 3 (`VincularDialog` e `invalidarCotejo`, que son compartidos). Verificador web en marcha.
+- [x] T4 (S1, S2, S3, S5, pruebas): commit web 5d07329, `regresion/api/cotejo-v1024.spec.ts` con 10 casos. Contra un backend v1.0.24 local, `regresion-api` da 41/41 en dos pasadas seguidas. Ruta: delegada (Writer trigger a, en paralelo con T3).
 - [ ] T5 (S6): versión, guía y novedades. Ruta: inline.
 
 ## Log
@@ -59,4 +59,13 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - el GET de `/api/admin/configuracion-import` deja fuera a CAMPO (la App no lo usa);
     - el PUT pasa a ser parcial.
   - En marcha: el verificador independiente del backend y la web (T3).
+- **L4 (2026-12-14):** T3 terminada en la web, commit dc40bd3.
+  - Comprobaciones: `tsc` OK, `regresion-web` 35/35 (12 casos nuevos en `v1024.spec.ts`) y `build` OK al segundo intento (el primero paró con `SecurityFatalError`).
+  - El `eslint` da 1 error, que ya estaba en la base: `set-state-in-effect` en `tickets/page.tsx`.
+  - Assess de la RDD: medium/under_budget, 649 líneas → se revisará por la regla del proyecto, después del verificador web.
+  - Pendiente: T4 (matriz ampliada contra un backend v1.0.24 local, en marcha).
+- **L5 (2026-12-14):** T4 terminada, commit 5d07329.
+  - Contra el backend `85f038c` en local (BD `tecozam_v1024_e2e`), `regresion-api` da 41/41 dos veces; los 19 casos antiguos de la matriz siguen en verde.
+  - Una BD nueva de Flyway no trae ningún centro de coste: hay que crear uno por la API, y está apuntado en el README.
+  - `factura-moeve-cotejo` no borra sus tickets ni sus tarjetas. Ya pasaba antes y no es de este cambio.
 
