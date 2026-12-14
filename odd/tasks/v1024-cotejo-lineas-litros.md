@@ -1,0 +1,52 @@
+# v1.0.24: cotejo por línea y por litros, margen configurable y tarjetas nuevas
+
+Objetivo: que los tickets que suben los operarios se coteja bien en la práctica. Hay que cubrir los tickets de varias líneas, una tarjeta distinta o cambiada, las diferencias de precio por descuentos y las lecturas erróneas del OCR, y que los administradores puedan ajustar el margen.
+Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega: ask-on-risk. Tests: JUnit e IT con `MSSQL_BD=<bd> ./test-bd-cliente.sh`; Playwright `tests-e2e` (regresion-api, cotejo-matriz, recorridos).
+
+## Specs
+
+- **S1. Margen configurable por los administradores.** Miriam: «estaría bien que pudiéramos modificar el margen por si en algún momento da algún fallo». Usuario: «sobre quien , solo admin».
+  - Campo en Configuración, editable solo por ADMIN.
+  - Tolerancia de importe en %, con un 5 % por defecto y un rango del 1 al 15 %.
+  - Al cambiarlo, las incidencias automáticas de precio se recalculan al «Re-cotejar». Las marcadas o revisadas a mano no se tocan.
+- **S2. Cotejar también por litros.** Usuario: «vale la idea que me han propuesto es cotejar con loss litros tambien , dime si lo ves bien». Aprobado («si , me parece bien»):
+  - Los litros (±0,02 L) son el primer desempate entre las candidatas de la misma tarjeta, antes que el importe y la hora.
+  - Clave de respaldo cuando la tarjeta del ticket no tiene operación, o el ticket no tiene tarjeta:
+    - se busca en la misma ventana de ±2 h por litros (±0,02 L) en las operaciones de combustible;
+    - si hay una sola candidata, se vincula con la incidencia nueva «Tarjeta distinta» para confirmarla con un clic. No se marca COTEJADO directamente.
+    - Caso real: ticket #537 de Tiago, 27/11 14:50, 45,00 L, operación 1214713 en la tarjeta 4141.
+  - El importe se sigue comprobando después del emparejamiento (PRECIO_NO_CONCUERDA, que ya acepta el importe antes del descuento).
+  - Los tickets sin litros (tienda, lavado, peajes, OCR sin litros) siguen usando el importe.
+- **S3. Aviso de tarjetas nuevas creadas al importar una factura.** Aprobado con la propuesta. Al importar una factura se crean tarjetas nuevas sin aviso (caso real: Repsol cambió la 3606 de Tiago por la 4141, se creó sola y nadie se la asignó). Hay que:
+  - marcarlas en el maestro;
+  - avisar en la web;
+  - sugerir el trabajador por la matrícula o el conductor que trae la factura (por ejemplo, «T.GOUVEIA / TIAGO GOUVEIA»);
+  - quitar la marca al asignarla o revisarla.
+- **S4. Comprobación de OCR más estricta.** Aprobado. Hoy `TicketLineaPlausibilidadValidator` solo avisa si litros × precio/L se desvía más de un 15 % del importe, y un dígito mal leído (≈2 %) pasa. Cambios:
+  - tolerancia de céntimos: el mayor de 0,10 € o el 1 %;
+  - el AdBlue por unidades (ECO BLUE 1 × 18,00 €) no debe avisar de «precio/litro fuera de rango».
+- **S5. Tickets con varias líneas.** Usuario: «hay casos donde falla por diferencia de precio pero no es por umbral si no porque por un lado el importe de la factura es el total y por el otro lo desglosa en combustible + adblue , osea hay que pareparar para estos casos donde haya varias lineas en el tiket» y «osea hay que preparar para varias no solo 2 en caso de que haya casos con mas». Elección: «Enlace por línea (Recomendado)».
+  - Cada línea del ticket, con cualquier número de líneas, se coteja con su propia operación (producto, litros, importe y hora). Las facturas separan el mismo repostaje en una operación por producto; Repsol lo hace con la misma referencia y la misma hora.
+  - Caso real: ticket de 87,75 € con gasóleo 37,52 L / 69,75 € y ECO BLUE 1 u / 18,00 €, enlazado a una sola operación de 61,12 € y en PRECIO_NO_CONCUERDA.
+  - El ticket queda COTEJADO cuando todas sus líneas cuadran. Una línea sin operación o con discrepancia deja el ticket en INCIDENCIA, indicando qué línea.
+  - Las operaciones enlazadas a una línea cuentan como usadas (exclusividad) y aparecen cotejadas en Operaciones.
+  - Desvincular, y borrar o reimportar una factura, limpian también los enlaces de las líneas.
+- **S6. Entrega.** Versión 1.0.24 en los tres sitios: `app.version`, `WEB_VERSION` y `APP_VERSION`. Guía de actualización para Diego, con las migraciones que Flyway aplica solas, y novedades para el departamento.
+
+## Tasks
+
+- [ ] T1 (S2, S5, S4, S1 en el backend): cotejo por línea y por litros, «Tarjeta distinta», margen leído de la configuración y validador de OCR. Migración V43. Ruta: delegada (Writer trigger a, en paralelo con T2; superficie `ticket/**`, `factura/infrastructure/persistence/OperacionRepository`, `admin/**` de configuración).
+- [ ] T2 (S3, backend): marca de tarjeta creada desde factura, sugerencia de trabajador y endpoint de aviso. Migración V44. Ruta: delegada en un worktree (Writer trigger a; superficie `tarjeta/**`, `factura/application/FacturaService`).
+- [ ] T3 (S1, S3, S5, web): enlaces por línea en el detalle del ticket, margen en Configuración, aviso y marca de tarjetas nuevas. Ruta: según el tamaño, después de T1 y T2.
+- [ ] T4 (S2, S5, pruebas): ampliar `regresion/api/cotejo-matriz` con los casos de varias líneas, litros y tarjeta distinta. Ruta: inline o delegada.
+- [ ] T5 (S6): versión, guía y novedades. Ruta: inline.
+
+## Log
+
+- **L1 (2026-12-14):** petición original del usuario, literal:
+  - «si , me parece bien ademas , h:\\TECOZAM\\Tickets\\image.png aqui nos confundimos en algo y esque hay casos donde falla por diferencia de precio pero no es por umbral si no porque por un lado el importe de la factura es el total y por el otro lo desglosa en combustible + adblue , osea hay que pareparar para estos casos donde haya varias lineas en el tiket»
+  - «osea hay que preparar para varias no solo 2 en caso de que haya casos con mas»
+- **L2:** contexto.
+  - El ticket guarda las líneas (`TicketLinea`: producto, litros, precio/L, importe, hora), pero solo un enlace (`Ticket.operacionCotejada`).
+  - En la factura Repsol A261211885 el descuento de 14 cts/L va en cada operación (columna «Bonif.»). El «COMPLEMENTO CAMPAÑA» (−222,13 €) solo va en el total.
+  - Se ha visto que el backend del cliente ya está en 1.0.23: las observaciones salen en dos líneas.
