@@ -31,6 +31,7 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - El ticket queda COTEJADO cuando todas sus líneas cuadran. Una línea sin operación o con discrepancia deja el ticket en INCIDENCIA, indicando qué línea.
   - Las operaciones enlazadas a una línea cuentan como usadas (exclusividad) y aparecen cotejadas en Operaciones.
   - Desvincular, y borrar o reimportar una factura, limpian también los enlaces de las líneas.
+- **S7. Actualización de seguridad de Next.js.** Pregunta: «¿La meto en la v1.0.24?». Respuesta del usuario: «Sí, en la v1.0.24 (Recomendado)». La web y la App pasan de Next.js 16.4.2 a 16.4.6.
 - **S6. Entrega.** Versión 1.0.24 en los tres sitios: `app.version`, `WEB_VERSION` y `APP_VERSION`. Guía de actualización para Diego, con las migraciones que Flyway aplica solas, y novedades para el departamento.
 
 ## Tasks
@@ -39,6 +40,9 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T2 (S3, backend): commit 8ba6187, merge bd76302. marca de tarjeta creada desde factura, sugerencia de trabajador y endpoint de aviso. Migración V44. Ruta: delegada en un worktree (Writer trigger a; superficie `tarjeta/**`, `factura/application/FacturaService`).
 - [x] T3 (S1, S2, S3, S5, web): commit web dc40bd3 en `feat/v1024-cotejo-lineas`. Incluye los enlaces por línea en el detalle del ticket, la etiqueta «Tarjeta distinta», el margen en Configuración, y el aviso y la marca de tarjetas nuevas. Ruta: delegada (Writer trigger a, en paralelo con el verificador del backend). Riesgo: ítem 3 (`VincularDialog` e `invalidarCotejo`, que son compartidos). Verificador web en marcha.
 - [x] T4 (S1, S2, S3, S5, pruebas): commit web 5d07329, `regresion/api/cotejo-v1024.spec.ts` con 10 casos. Contra un backend v1.0.24 local, `regresion-api` da 41/41 en dos pasadas seguidas. Ruta: delegada (Writer trigger a, en paralelo con T3).
+- [ ] T6 (S2, S5, backend): corrección de los bloqueantes del verificador (B1–B3, A1 y A5). Ruta: delegada, en paralelo con las correcciones web.
+- [x] T7 (S5, S1, web): corrección del bloqueante P1 y de los avisos P4 y P10 en el commit web 89182d3, con las sondas del verificador como regresión. Ruta: inline.
+- [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
 - [ ] T5 (S6): versión, guía y novedades. Ruta: inline.
 
 ## Log
@@ -68,4 +72,19 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - Contra el backend `85f038c` en local (BD `tecozam_v1024_e2e`), `regresion-api` da 41/41 dos veces; los 19 casos antiguos de la matriz siguen en verde.
   - Una BD nueva de Flyway no trae ningún centro de coste: hay que crear uno por la API, y está apuntado en el README.
   - `factura-moeve-cotejo` no borra sus tickets ni sus tarjetas. Ya pasaba antes y no es de este cambio.
+- **L6 (2026-12-14):** resultados de los verificadores independientes.
+  - **Backend:** 3 bloqueantes, todos con sonda.
+    - B1: el respaldo por litros vinculaba AdBlue con gasóleo.
+    - B2: el dueño de la tarjeta no recupera su operación cuando el ticket TARJETA_DISTINTA llegó antes.
+    - B3: el re-cotejo borra un enlace de línea hecho a mano.
+    - Avisos: A1, regresión del multifoto (35 + 17,50 frente a 52,50, que en la 1.0.23 cotejaba), que se arregla con un respaldo por importe agregado; A5, N+1 en `lineas`, con `@BatchSize`.
+    - Aceptado sin cambios: A2, vincular el ticket entero de varias líneas, que sirve para el caso agregado.
+    - Aparcados: A6, `RepsolImportService` sin uso desde la web; A7, GASOIL.
+    - A8 va a la guía: bajar el margen no reevalúa los tickets COTEJADO.
+  - **Web:** 1 bloqueante, P1: el detalle se quedaba desfasado al vincular la última línea con un filtro de estado activo. Avisos:
+    - P4: los COTEJADO antiguos de varias líneas salían con «Sin operación».
+    - P10: con un backend 1.0.23, el PUT del margen apagaría el modo IA.
+
+    Arreglados en 89182d3. `regresion-web` da 49/49 con Next.js 16.4.6 y `build` pasa a la primera.
+  - El aviso de Next.js 16.4.2 llevó a la pregunta de S7. `npm audit` queda limpio de Next.js; siguen `cross-spawn` (crítica, Windows) y `zod` (alta), transitivas y fuera del alcance.
 
