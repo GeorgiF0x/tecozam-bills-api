@@ -201,3 +201,10 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
     - `FichaUnicaUsuarioCampoProbeIT`, con 5 tests;
     - `ImportUsuariosFichaParecidaProbeIT`, con 4 tests;
     - los casos del diálogo PDF, en el spec web, que da 10/10 en local.
+
+- **L17 (2026-12-14):** RDD de T10 y T11 con consentimiento («Revisar este cambio» en las dos).
+  - api: review-397ad14329992844, lentes de riesgo, resiliencia y fiabilidad, aprobada y reconocida.
+  - web: review-8ef594de52742ef6, lentes de legibilidad y fiabilidad, aprobada y reconocida.
+  - Avisos informativos, sin corrección: el bloqueo durante la importación (W2), que `parecidos` se calcule antes del alta dentro de la importación, y sugerencias de los tests web.
+  - El tramo 8760f43..64ed80a solo toca la documentación de la feature y no se revisa aparte.
+  - Falta subirlo a main y a la demo, con el permiso del usuario.
