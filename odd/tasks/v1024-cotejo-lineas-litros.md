@@ -35,8 +35,8 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 
 ## Tasks
 
-- [ ] T1 (S2, S5, S4, S1 en el backend): cotejo por línea y por litros, «Tarjeta distinta», margen leído de la configuración y validador de OCR. Migración V43. Ruta: delegada (Writer trigger a, en paralelo con T2; superficie `ticket/**`, `factura/infrastructure/persistence/OperacionRepository`, `admin/**` de configuración).
-- [ ] T2 (S3, backend): marca de tarjeta creada desde factura, sugerencia de trabajador y endpoint de aviso. Migración V44. Ruta: delegada en un worktree (Writer trigger a; superficie `tarjeta/**`, `factura/application/FacturaService`).
+- [x] T1 (S2, S5, S4, S1 en el backend): commits ef71667 y 41d5000. cotejo por línea y por litros, «Tarjeta distinta», margen leído de la configuración y validador de OCR. Migración V43. Ruta: delegada (Writer trigger a, en paralelo con T2; superficie `ticket/**`, `factura/infrastructure/persistence/OperacionRepository`, `admin/**` de configuración).
+- [x] T2 (S3, backend): commit 8ba6187, merge bd76302. marca de tarjeta creada desde factura, sugerencia de trabajador y endpoint de aviso. Migración V44. Ruta: delegada en un worktree (Writer trigger a; superficie `tarjeta/**`, `factura/application/FacturaService`).
 - [ ] T3 (S1, S3, S5, web): enlaces por línea en el detalle del ticket, margen en Configuración, aviso y marca de tarjetas nuevas. Ruta: según el tamaño, después de T1 y T2.
 - [ ] T4 (S2, S5, pruebas): ampliar `regresion/api/cotejo-matriz` con los casos de varias líneas, litros y tarjeta distinta. Ruta: inline o delegada.
 - [ ] T5 (S6): versión, guía y novedades. Ruta: inline.
@@ -50,3 +50,13 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - El ticket guarda las líneas (`TicketLinea`: producto, litros, precio/L, importe, hora), pero solo un enlace (`Ticket.operacionCotejada`).
   - En la factura Repsol A261211885 el descuento de 14 cts/L va en cada operación (columna «Bonif.»). El «COMPLEMENTO CAMPAÑA» (−222,13 €) solo va en el total.
   - Se ha visto que el backend del cliente ya está en 1.0.23: las observaciones salen en dos líneas.
+- **L3 (2026-12-14):** backend terminado.
+  - T1: 696/696; T2: 693/693.
+  - Las dos juntas (bd76302): 721/721 sobre una BD nueva en la que Flyway aplica V43 y V44.
+  - Decisiones de T1 que hay que tener presentes:
+    - el respaldo por litros solo actúa si ninguna línea tiene candidata de su tarjeta;
+    - el AdBlue con litros ≤ 1 no compara litros;
+    - el GET de `/api/admin/configuracion-import` deja fuera a CAMPO (la App no lo usa);
+    - el PUT pasa a ser parcial.
+  - En marcha: el verificador independiente del backend y la web (T3).
+
