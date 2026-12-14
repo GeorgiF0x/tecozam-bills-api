@@ -55,4 +55,21 @@ public class Tarjeta extends BaseEntity {
     @Convert(converter = AesEncryptorConverter.class)
     @Column(name = "pin_encrypted", length = 200)
     private String pinEncrypted;
+
+    /**
+     * Alta automatica al importar una factura: nadie la ha revisado ni asignado
+     * todavia y la web avisa (v1.0.24). Caso real: Repsol cambio la tarjeta de un
+     * operario, la nueva se creo sola y no podia elegirla en la App.
+     */
+    @Column(name = "creada_desde_factura", nullable = false)
+    @Builder.Default
+    private boolean creadaDesdeFactura = false;
+
+    /** Matricula o alias del bloque de la tarjeta en la factura que la creo. */
+    @Column(name = "alias_factura", length = 100)
+    private String aliasFactura;
+
+    /** Conductor del bloque de la tarjeta en la factura que la creo. */
+    @Column(name = "conductor_factura", length = 200)
+    private String conductorFactura;
 }

@@ -22,6 +22,7 @@ import com.tecozam.bills.tarjeta.domain.TarjetaAsignacion;
 import com.tecozam.bills.tarjeta.dto.AsignarTarjetaRequest;
 import com.tecozam.bills.tarjeta.dto.CreateTarjetaRequest;
 import com.tecozam.bills.tarjeta.dto.MiTarjetaDTO;
+import com.tecozam.bills.tarjeta.dto.SugerenciaTrabajadorDTO;
 import com.tecozam.bills.tarjeta.dto.TarjetaAsignacionDTO;
 import com.tecozam.bills.tarjeta.dto.TarjetaDTO;
 import com.tecozam.bills.tarjeta.dto.UpdateTarjetaRequest;
@@ -41,6 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -66,9 +70,31 @@ public class TarjetaService {
         List<Tarjeta> tarjetas = soloActivas
                 ? tarjetaRepository.findByActivaTrueAndEliminadoEnIsNull()
                 : tarjetaRepository.findByEliminadoEnIsNull();
+        List<Trabajador> activos = trabajadoresParaSugerir(tarjetas);
         return tarjetas.stream()
-                .map(this::toDTO)
+                .map(t -> toDTO(t, activos))
                 .toList();
+    }
+
+    /**
+     * Tarjetas creadas al importar una factura que nadie ha revisado ni asignado,
+     * con el trabajador sugerido: el aviso de la web (v1.0.24).
+     */
+    @Transactional(readOnly = true)
+    public List<TarjetaDTO> findNuevas() {
+        List<Tarjeta> nuevas = tarjetaRepository.findByCreadaDesdeFacturaTrueAndEliminadoEnIsNull();
+        List<Trabajador> activos = trabajadoresParaSugerir(nuevas);
+        return nuevas.stream().map(t -> toDTO(t, activos)).toList();
+    }
+
+    /** Alguien ha revisado la tarjeta nueva: deja de avisar. Lo que traia la factura se conserva. */
+    public TarjetaDTO marcarRevisada(Long id) {
+        Tarjeta tarjeta = tarjetaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Tarjeta", id));
+        tarjeta.setCreadaDesdeFactura(false);
+        tarjeta = tarjetaRepository.save(tarjeta);
+        log.info("Tarjeta nueva {} marcada como revisada (id={})", tarjeta.getNumeroTarjeta(), id);
+        return toDTO(tarjeta);
     }
 
     @Transactional(readOnly = true)
@@ -220,6 +246,8 @@ public class TarjetaService {
         tarjetaAsignacionRepository.save(nuevaAsignacion);
 
         tarjeta.setEstado(EstadoRecurso.PRESTADO);
+        // Asignarla es revisarla: si era una tarjeta nueva de una factura, deja de avisar
+        tarjeta.setCreadaDesdeFactura(false);
         tarjeta = tarjetaRepository.save(tarjeta);
 
         log.info("Tarjeta {} asignada al trabajador {} (id={})", tarjeta.getNumeroTarjeta(),
@@ -371,6 +399,70 @@ public class TarjetaService {
     }
 
     private TarjetaDTO toDTO(Tarjeta tarjeta) {
+        return toDTO(tarjeta, trabajadoresParaSugerir(List.of(tarjeta)));
+    }
+
+    /** Los trabajadores activos se cargan una vez por listado, y solo si alguna tarjeta esta marcada. */
+    private List<Trabajador> trabajadoresParaSugerir(List<Tarjeta> tarjetas) {
+        return tarjetas.stream().anyMatch(Tarjeta::isCreadaDesdeFactura)
+                ? trabajadorRepository.findByActivoTrueAndEliminadoEnIsNull()
+                : List.of();
+    }
+
+    /**
+     * El trabajador mas probable de una tarjeta nueva, por lo que trae la factura:
+     * el conductor, si no el alias como nombre («T.GOUVEIA») y si no el alias como
+     * matricula de un vehiculo asignado. La primera pista que da algun candidato
+     * decide; con varios, null: mejor no sugerir que sugerir mal.
+     */
+    private SugerenciaTrabajadorDTO sugerir(Tarjeta tarjeta, List<Trabajador> activos) {
+        String conductor = tarjeta.getConductorFactura();
+        String alias = tarjeta.getAliasFactura();
+        List<Trabajador> candidatos = CoincidenciaNombre.candidatos(conductor, activos);
+        String motivo = "Conductor en la factura: " + conductor;
+        if (candidatos.isEmpty()) {
+            candidatos = CoincidenciaNombre.candidatos(alias, activos);
+            motivo = "Matrícula o alias en la factura: " + alias;
+        }
+        if (candidatos.isEmpty()) {
+            candidatos = porMatricula(alias, activos);
+            motivo = "Tiene asignado el vehículo de la factura: " + alias;
+        }
+        if (candidatos.size() != 1) {
+            return null;
+        }
+        Trabajador trabajador = candidatos.get(0);
+        // Su tarjeta activa del mismo proveedor, si es una sola: la que la nueva sustituye
+        List<Tarjeta> delMismoProveedor = tarjetaAsignacionRepository
+                .findActivasByTrabajadorId(trabajador.getId(), LocalDate.now()).stream()
+                .map(TarjetaAsignacion::getTarjeta)
+                .filter(t -> !t.getId().equals(tarjeta.getId())
+                        && t.getProveedor().getId().equals(tarjeta.getProveedor().getId()))
+                .toList();
+        Tarjeta anterior = delMismoProveedor.size() == 1 ? delMismoProveedor.get(0) : null;
+        return new SugerenciaTrabajadorDTO(
+                trabajador.getId(),
+                trabajador.getNombre() + " " + trabajador.getApellidos(),
+                motivo,
+                anterior != null ? anterior.getId() : null,
+                anterior != null ? anterior.getNumeroTarjeta() : null);
+    }
+
+    /** Trabajadores activos con una asignacion activa que lleva el vehiculo de esa matricula. */
+    private List<Trabajador> porMatricula(String matricula, List<Trabajador> activos) {
+        if (matricula == null || !matricula.matches(".*\\d.*")) {
+            return List.of();
+        }
+        // Misma normalizacion que la consulta: "1234 abc", "1234-ABC" y "1234ABC" son la misma matricula
+        String normalizada = matricula.replace(" ", "").replace("-", "").toUpperCase(Locale.ROOT);
+        Set<Long> conEseVehiculo = vehiculoRepository.findActivosPorMatriculaNormalizada(normalizada).stream()
+                .flatMap(v -> tarjetaAsignacionRepository.findActivasByVehiculoId(v.getId(), LocalDate.now()).stream())
+                .map(a -> a.getTrabajador().getId())
+                .collect(Collectors.toSet());
+        return activos.stream().filter(t -> conEseVehiculo.contains(t.getId())).toList();
+    }
+
+    private TarjetaDTO toDTO(Tarjeta tarjeta, List<Trabajador> activos) {
         TarjetaAsignacionDTO asignacionActual = tarjetaAsignacionRepository
                 .findActivaByTarjetaId(tarjeta.getId(), LocalDate.now())
                 .map(this::toAsignacionDTO)
@@ -385,7 +477,11 @@ public class TarjetaService {
                 tarjeta.getEstado().name(),
                 tarjeta.isActiva(),
                 tarjeta.getCreadoEn(),
-                asignacionActual
+                asignacionActual,
+                tarjeta.isCreadaDesdeFactura(),
+                tarjeta.getAliasFactura(),
+                tarjeta.getConductorFactura(),
+                tarjeta.isCreadaDesdeFactura() ? sugerir(tarjeta, activos) : null
         );
     }
 

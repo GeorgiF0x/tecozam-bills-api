@@ -23,5 +23,7 @@ public interface TarjetaRepository extends JpaRepository<Tarjeta, Long> {
 
     List<Tarjeta> findByActivaTrueAndEliminadoEnIsNull();
 
+    List<Tarjeta> findByCreadaDesdeFacturaTrueAndEliminadoEnIsNull();
+
     boolean existsByProveedorId(Long proveedorId);
 }

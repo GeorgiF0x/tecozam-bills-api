@@ -351,6 +351,49 @@ class FacturaServiceTest {
         verify(tarjetaRepository).save(tarjetaEliminada);
     }
 
+    @Test
+    @DisplayName("v1.0.24 S3: la tarjeta que crea la factura queda marcada, con el alias y el conductor de su bloque (caso real: la 4141 de Tiago)")
+    void importar_tarjetaNueva_quedaMarcadaConAliasYConductor() throws Exception {
+        FacturaParseResult resultado = facturaParseResultConUnaOperacion();
+        TarjetaResumen tr = resultado.getFactura().getTarjetaResumenes().get(0);
+        tr.setAlias("T.GOUVEIA");
+        tr.setConductor("TIAGO GOUVEIA");
+        when(configuracionImportService.obtener()).thenReturn(new ConfiguracionImportDTO(false, null, null));
+        when(facturaParser.parse(any(), any())).thenReturn(resultado);
+        when(facturaImportValidator.validar(any(Factura.class))).thenReturn(List.of());
+
+        service.importar(1L, pdfFile(), null);
+
+        ArgumentCaptor<com.tecozam.bills.tarjeta.domain.Tarjeta> captor =
+                ArgumentCaptor.forClass(com.tecozam.bills.tarjeta.domain.Tarjeta.class);
+        verify(tarjetaRepository).save(captor.capture());
+        com.tecozam.bills.tarjeta.domain.Tarjeta creada = captor.getValue();
+        assertThat(creada.isCreadaDesdeFactura()).isTrue();
+        assertThat(creada.getAliasFactura()).isEqualTo("T.GOUVEIA");
+        assertThat(creada.getConductorFactura()).isEqualTo("TIAGO GOUVEIA");
+        assertThat(creada.getAlias()).isEqualTo("T.GOUVEIA");
+    }
+
+    @Test
+    @DisplayName("v1.0.24 S3: una tarjeta que ya estaba en el maestro no se marca ni se toca")
+    void importar_tarjetaExistente_noSeMarca() throws Exception {
+        com.tecozam.bills.tarjeta.domain.Tarjeta existente = com.tecozam.bills.tarjeta.domain.Tarjeta.builder()
+                .numeroTarjeta("1234567890123456").alias("Furgoneta obra").proveedor(proveedor).build();
+        existente.setId(98L);
+        when(tarjetaRepository.findByNumeroTarjeta(anyString())).thenReturn(Optional.of(existente));
+        when(configuracionImportService.obtener()).thenReturn(new ConfiguracionImportDTO(false, null, null));
+        when(facturaParser.parse(any(), any())).thenReturn(facturaParseResultConUnaOperacion());
+        when(facturaImportValidator.validar(any(Factura.class))).thenReturn(List.of());
+
+        service.importar(1L, pdfFile(), null);
+
+        assertThat(existente.isCreadaDesdeFactura()).isFalse();
+        assertThat(existente.getAliasFactura()).isNull();
+        assertThat(existente.getConductorFactura()).isNull();
+        org.mockito.Mockito.verify(tarjetaRepository, org.mockito.Mockito.never())
+                .save(any(com.tecozam.bills.tarjeta.domain.Tarjeta.class));
+    }
+
     private FacturaParseResult facturaParseResultConUnaOperacion() {
         Factura factura = Factura.builder()
                 .numFactura("FA-TEST-001")
