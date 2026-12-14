@@ -63,8 +63,8 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
 - [x] T8 (S7): Next.js 16.4.6. Commits: web 405df9b; PWA f3dae49 en la rama `feat/v1024`. Ruta: inline.
 - [x] T5 (S6): versión, guía TBM-2026-026 y novedades del 14/12. Subido a main y a la demo: api 5df0f96, web b923a33 y PWA 94bc7c7. Contra la demo, las cinco baterías dan 185 en verde y 5 omitidas (huella, OCR real y datos que la demo no tiene). Ruta: inline; la guía, delegada.
 - [x] T9 (S8): aviso de ficha parecida, con `GET /api/trabajadores/parecidos` y `trabajadorId` en el alta (api), el diálogo en «Nuevo operario» (web), tests y guías. Commits en `feat/v1024-ficha-parecida`: api 7773e46, 9d56045 y 09c05e9; web 2956a92 y 95cf3ac. Ruta: inline. Riesgo: ítem 2 (decide qué ficha, y con ella qué tarjetas y PIN, ve el operario), con verificador independiente y RDD. En main y en la demo: api 8760f43 y web 95cf3ac.
-- [ ] T10 (S10): bloqueo de la ficha en el alta y ficha nueva si la encontrada ya tiene usuario (api). Commit api 4681946. Ruta: inline. Riesgo: ítems 2 y 4 (qué ficha ve el operario; concurrencia).
-- [ ] T11 (S9): avisos en el informe de la importación de usuarios (api y web) y guías. Commits: api 6bb462c y web 4319669, en `feat/v1024-huecos-ficha`. Ruta: inline.
+- [x] T10 (S10): bloqueo de la ficha en el alta y ficha nueva si la encontrada ya tiene usuario (api). Commits api 4681946 y 1bfc3cc (W1). Ruta: inline. Riesgo: ítems 2 y 4 (qué ficha ve el operario; concurrencia).
+- [x] T11 (S9): avisos en el informe de la importación de usuarios (api y web) y guías. Commits: api 6bb462c y web 4319669, en `feat/v1024-huecos-ficha`. Ruta: inline.
 
 ## Log
 
@@ -208,3 +208,12 @@ Rama: `feat/v1024-cotejo-lineas-litros` en api (y en web si hace falta). Entrega
   - Avisos informativos, sin corrección: el bloqueo durante la importación (W2), que `parecidos` se calcule antes del alta dentro de la importación, y sugerencias de los tests web.
   - El tramo 8760f43..64ed80a solo toca la documentación de la feature y no se revisa aparte.
   - Falta subirlo a main y a la demo, con el permiso del usuario.
+
+- **L18 (2026-12-14):** el usuario contestó «Sí, súbelo a la demo». Subido a main: api 1e4b54f y web 2cf2597.
+  - Contra la demo, las cinco baterías dan 197 en verde y 5 omitidas, las mismas de siempre:
+    - regresion-api 43/43;
+    - regresion-web 59/59;
+    - regresion-app 12/12;
+    - recorrido-web 63, con 1 omitida;
+    - recorrido-app 20, con 4 omitidas.
+  - Las guías de `GUIAS/` ya lo incluyen.
