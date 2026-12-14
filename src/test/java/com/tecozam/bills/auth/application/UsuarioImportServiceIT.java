@@ -3,6 +3,8 @@ package com.tecozam.bills.auth.application;
 import com.tecozam.bills.auth.dto.ImportUsuariosReportDTO;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioOficinaRepository;
+import com.tecozam.bills.trabajador.domain.OrigenTrabajador;
+import com.tecozam.bills.trabajador.domain.Trabajador;
 import com.tecozam.bills.trabajador.infrastructure.persistence.TrabajadorRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -85,6 +87,7 @@ class UsuarioImportServiceIT {
         assertThat(report.existentes()).isZero();
         assertThat(report.errores()).hasSize(1);
         assertThat(report.errores().get(0)).contains("rol");
+        assertThat(report.avisos()).isEmpty();
         assertThat(usuarioOficinaRepository.existsByUsername(USER_OFICINA)).isTrue();
         assertThat(usuarioCampoRepository.existsByUsername(USER_CAMPO)).isTrue();
         assertThat(usuarioOficinaRepository.existsByUsername("sectest_sin_rol")).isFalse();
@@ -102,5 +105,29 @@ class UsuarioImportServiceIT {
 
         assertThat(report.creados()).isZero();
         assertThat(report.existentes()).isEqualTo(1);
+    }
+
+    @Test
+    void operarioConFichaParecida_seCreaYElInformeLoAvisa() throws Exception {
+        // S9 de la v1.0.24: la ficha del maestro lleva los dos apellidos; la fila, uno y con tilde.
+        Trabajador maestro = trabajadorRepository.save(Trabajador.builder()
+                .nombre("Sectest").apellidos("Parecido Ruiz").origen(OrigenTrabajador.IMPORTACION).activo(true).build());
+        try {
+            ImportUsuariosReportDTO report = importService.importar(excel(new String[][]{
+                    {"CAMPO", USER_CAMPO, "Clave123x", "Sectest", "Parécido", "", "", "", ""}}));
+
+            assertThat(report.creados()).isEqualTo(1);
+            assertThat(report.avisos()).singleElement().asString()
+                    .contains(USER_CAMPO)
+                    .contains("«Sectest Parécido»")
+                    .contains("«Sectest Parecido Ruiz»")
+                    .contains("Datos maestros, Trabajadores");
+            Long fichaDelUsuario = usuarioCampoRepository.findAll().stream()
+                    .filter(u -> USER_CAMPO.equals(u.getUsername()))
+                    .findFirst().orElseThrow().getTrabajador().getId();
+            assertThat(fichaDelUsuario).isNotEqualTo(maestro.getId());
+        } finally {
+            trabajadorRepository.delete(maestro);
+        }
     }
 }

@@ -171,6 +171,7 @@ public class UsuarioPdfImportController {
         int creados = 0;
         int existentes = 0;
         List<String> errores = new ArrayList<>();
+        List<String> avisos = new ArrayList<>();
 
         List<Map<String, String>> filas = request.filas() == null ? List.of() : request.filas();
         for (Map<String, String> campos : filas) {
@@ -192,7 +193,7 @@ public class UsuarioPdfImportController {
                 continue;
             }
 
-            if (usuarioImportService.procesarFilaValidada(fila)) {
+            if (usuarioImportService.procesarFilaValidada(fila, avisos)) {
                 existentes++;
             } else {
                 creados++;
@@ -202,7 +203,7 @@ public class UsuarioPdfImportController {
         long duracion = System.currentTimeMillis() - inicio;
         log.info("Import PDF+IA usuarios (confirmar): creados={}, existentes={}, errores={}, duracion={}ms",
                 creados, existentes, errores.size(), duracion);
-        return new ImportUsuariosReportDTO(creados, existentes, errores, duracion);
+        return new ImportUsuariosReportDTO(creados, existentes, errores, duracion, avisos);
     }
 
     private String describirFila(FilaUsuarioImportada fila) {

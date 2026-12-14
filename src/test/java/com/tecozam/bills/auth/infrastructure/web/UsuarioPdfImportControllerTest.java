@@ -117,7 +117,7 @@ class UsuarioPdfImportControllerTest {
     @Test
     @DisplayName("confirmarFilas: la misma fila OFICINA con password valido relleno a mano sale valida")
     void confirmarFilaOficinaConPasswordValidoEsValida() {
-        when(usuarioImportService.procesarFilaValidada(any())).thenReturn(false);
+        when(usuarioImportService.procesarFilaValidada(any(), any())).thenReturn(false);
 
         ConfirmarImportPdfRequest request = new ConfirmarImportPdfRequest(List.of(
                 filaConfirmada("OFICINA", "jgarcia", PASSWORD_VALIDO, "Juan", null, "juan@test.com",
@@ -133,7 +133,7 @@ class UsuarioPdfImportControllerTest {
     @Test
     @DisplayName("confirmarFilas: fila CAMPO sin rol es valida — rol no aplica a campo")
     void confirmarFilaCampoSinRolEsValida() {
-        when(usuarioImportService.procesarFilaValidada(any())).thenReturn(false);
+        when(usuarioImportService.procesarFilaValidada(any(), any())).thenReturn(false);
 
         ConfirmarImportPdfRequest request = new ConfirmarImportPdfRequest(List.of(
                 filaConfirmada("CAMPO", "mlopez", PASSWORD_VALIDO, "Maria", "Lopez Diaz", null,
@@ -178,7 +178,7 @@ class UsuarioPdfImportControllerTest {
     @Test
     @DisplayName("confirmarFilas: cuenta creados/existentes correctamente con una fila nueva y una existente")
     void confirmarFilasCuentaBien() {
-        when(usuarioImportService.procesarFilaValidada(any())).thenReturn(false, true);
+        when(usuarioImportService.procesarFilaValidada(any(), any())).thenReturn(false, true);
 
         ConfirmarImportPdfRequest request = new ConfirmarImportPdfRequest(List.of(
                 filaConfirmada("OFICINA", "jgarcia", PASSWORD_VALIDO, "Juan", null, "juan@test.com",

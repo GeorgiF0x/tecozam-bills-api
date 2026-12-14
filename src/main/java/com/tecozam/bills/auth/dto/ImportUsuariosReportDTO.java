@@ -6,5 +6,7 @@ public record ImportUsuariosReportDTO(
         int creados,
         int existentes,
         List<String> errores,
-        long duracionMs
+        long duracionMs,
+        // Operarios creados con una ficha nueva habiendo fichas parecidas: el usuario se crea, pero hay que revisarlo.
+        List<String> avisos
 ) {}

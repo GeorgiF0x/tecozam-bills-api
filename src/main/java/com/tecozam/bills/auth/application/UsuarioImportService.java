@@ -8,6 +8,8 @@ import com.tecozam.bills.auth.infrastructure.import_.UsuarioXlsxRowParser;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioCampoRepository;
 import com.tecozam.bills.auth.infrastructure.persistence.UsuarioOficinaRepository;
 import com.tecozam.bills.shared.infrastructure.exception.BusinessException;
+import com.tecozam.bills.trabajador.application.TrabajadorService;
+import com.tecozam.bills.trabajador.dto.TrabajadorDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Row;
@@ -22,6 +24,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Optional;
 
@@ -40,6 +43,7 @@ public class UsuarioImportService {
     private final UsuarioCampoRepository usuarioCampoRepository;
     private final UsuarioOficinaService usuarioOficinaService;
     private final UsuarioCampoService usuarioCampoService;
+    private final TrabajadorService trabajadorService;
 
     @Transactional
     public ImportUsuariosReportDTO importar(MultipartFile file) {
@@ -49,6 +53,7 @@ public class UsuarioImportService {
         int creados = 0;
         int existentes = 0;
         List<String> errores = new ArrayList<>();
+        List<String> avisos = new ArrayList<>();
 
         try (InputStream in = file.getInputStream();
              Workbook wb = WorkbookFactory.create(in)) {
@@ -65,7 +70,7 @@ public class UsuarioImportService {
                     continue;
                 }
 
-                if (procesarFilaValidada(fila)) {
+                if (procesarFilaValidada(fila, avisos)) {
                     existentes++;
                 } else {
                     creados++;
@@ -78,7 +83,7 @@ public class UsuarioImportService {
         long duracion = System.currentTimeMillis() - inicio;
         log.info("Import usuarios: creados={}, existentes={}, errores={}, duracion={}ms",
                 creados, existentes, errores.size(), duracion);
-        return new ImportUsuariosReportDTO(creados, existentes, errores, duracion);
+        return new ImportUsuariosReportDTO(creados, existentes, errores, duracion, avisos);
     }
 
     /**
@@ -86,13 +91,15 @@ public class UsuarioImportService {
      * usuario). Extraido para que el import PDF+IA de usuarios pueda
      * reusarlo tras su propia pantalla de revision, sin duplicar dedupe/alta.
      *
+     * @param avisos recibe el aviso si el operario se crea con una ficha nueva
+     *               habiendo fichas parecidas (posible ficha duplicada)
      * @return true si la fila ya existia (no se creo nada nuevo)
      */
-    public boolean procesarFilaValidada(FilaUsuarioImportada fila) {
+    public boolean procesarFilaValidada(FilaUsuarioImportada fila, List<String> avisos) {
         if (existeYa(fila)) {
             return true;
         }
-        crear(fila);
+        crear(fila, avisos);
         return false;
     }
 
@@ -102,16 +109,30 @@ public class UsuarioImportService {
                 : usuarioCampoRepository.existsByUsername(fila.username());
     }
 
-    private void crear(FilaUsuarioImportada fila) {
+    private void crear(FilaUsuarioImportada fila, List<String> avisos) {
         if ("OFICINA".equals(fila.tipo())) {
             usuarioOficinaService.crear(new CrearUsuarioOficinaRequest(
                     fila.username(), fila.password(), blankToNull(fila.email()),
                     fila.nombre(), blankToNull(fila.dni()), fila.rol()));
         } else {
+            // Se miran antes del alta: si el alta crea una ficha nueva habiendo parecidas, el informe lo avisa (caso Jorge Espadas).
+            List<TrabajadorDTO> parecidas = trabajadorService.parecidos(
+                    fila.nombre(), blankToNull(fila.apellidos()), blankToNull(fila.dni()));
             usuarioCampoService.crear(new CrearUsuarioCampoRequest(
                     fila.username(), fila.password(), fila.nombre(),
                     blankToNull(fila.apellidos()), blankToNull(fila.dni()), blankToNull(fila.telefono()), null));
+            if (!parecidas.isEmpty()) avisos.add(avisoFichaParecida(fila, parecidas));
         }
+    }
+
+    private static String avisoFichaParecida(FilaUsuarioImportada fila, List<TrabajadorDTO> parecidas) {
+        String nueva = (fila.nombre() + " " + (fila.apellidos() != null ? fila.apellidos() : "")).trim();
+        String existentes = parecidas.stream()
+                .map(t -> "«" + (t.nombre() + " " + t.apellidos()).trim() + "»")
+                .collect(Collectors.joining(", "));
+        return "Usuario " + fila.username() + ": se ha creado una ficha de trabajador nueva para «" + nueva + "», pero ya "
+                + (parecidas.size() == 1 ? "existe " : "existen ") + existentes
+                + ". Si es la misma persona, fusiona las fichas en Datos maestros, Trabajadores.";
     }
 
     private String blankToNull(String s) {
