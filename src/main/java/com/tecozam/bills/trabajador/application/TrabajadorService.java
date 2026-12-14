@@ -58,14 +58,16 @@ public class TrabajadorService {
     /**
      * Fichas no borradas y sin usuario de la App con el mismo primer nombre y algún
      * apellido en común, sin tildes ni mayúsculas, y sin otro DNI. Vacío si el alta ya reutilizaría
-     * una ficha: solo se avisa cuando se iba a crear otra (caso Jorge Espadas).
+     * una ficha libre: solo se avisa cuando se iba a crear otra (caso Jorge Espadas).
      */
     @Transactional(readOnly = true)
     public List<TrabajadorDTO> parecidos(String nombre, String apellidos, String dni) {
         List<String> nombres = palabras(nombre);
         Set<String> suyos = apellidosSignificativos(apellidos);
         if (nombres.isEmpty() || suyos.isEmpty()
-                || trabajadorResolver.buscar(nombre, apellidos, null, dni).isPresent()) {
+                || trabajadorResolver.buscar(nombre, apellidos, null, dni)
+                        .filter(t -> !usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(t.getId()))
+                        .isPresent()) {
             return List.of();
         }
         return trabajadorRepository.findByEliminadoEnIsNull().stream()

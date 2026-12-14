@@ -171,4 +171,16 @@ class TrabajadorServiceTest {
 
         assertThat(service.parecidos("Jorge", "Espadas", "22222222-J")).extracting(TrabajadorDTO::id).containsExactly(2L);
     }
+
+    @Test
+    @DisplayName("parecidos: si la ficha del mismo nombre ya tiene usuario de la App, el alta creara otra y si avisa")
+    void parecidos_fichaExactaConUsuario_avisa() {
+        Trabajador ocupada = ficha(9, "Jorge", "Espadas");
+        when(trabajadorResolver.buscar("Jorge", "Espadas", null, null)).thenReturn(Optional.of(ocupada));
+        when(trabajadorRepository.findByEliminadoEnIsNull()).thenReturn(List.of(ocupada, ficha(1, "Jorge", "Espadas Ruiz")));
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(9L)).thenReturn(true);
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(1L)).thenReturn(false);
+
+        assertThat(service.parecidos("Jorge", "Espadas", null)).extracting(TrabajadorDTO::id).containsExactly(1L);
+    }
 }

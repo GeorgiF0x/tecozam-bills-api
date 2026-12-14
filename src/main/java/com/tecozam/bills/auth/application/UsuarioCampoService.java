@@ -62,12 +62,7 @@ public class UsuarioCampoService {
 
         Trabajador trabajador = req.trabajadorId() != null
                 ? fichaElegida(req.trabajadorId(), req.dni())
-                : trabajadorResolver.resolver(
-                        req.nombre(),
-                        req.apellidos() != null ? req.apellidos() : "",
-                        null,
-                        req.dni(),
-                        OrigenTrabajador.CAMPO);
+                : fichaPorNombre(req.nombre(), req.apellidos(), req.dni());
         // Si reusamos un trabajador previo cuyo origen era IMPORTACION pero ahora
         // se promociona a usuario de campo, marcamos su origen como CAMPO para
         // reflejar que la persona ya tiene cuenta operativa.
@@ -99,12 +94,7 @@ public class UsuarioCampoService {
         // Si todavía no tiene Trabajador asociado, lo creamos ahora con los
         // datos provisionales del propio UsuarioCampo (introducidos en signup).
         if (usuario.getTrabajador() == null) {
-            Trabajador trabajador = trabajadorResolver.resolver(
-                    usuario.getNombre(),
-                    usuario.getApellidos() != null ? usuario.getApellidos() : "",
-                    null,
-                    usuario.getDni(),
-                    OrigenTrabajador.CAMPO);
+            Trabajador trabajador = fichaPorNombre(usuario.getNombre(), usuario.getApellidos(), usuario.getDni());
             if (trabajador.getOrigen() == OrigenTrabajador.IMPORTACION) {
                 trabajador.setOrigen(OrigenTrabajador.CAMPO);
                 trabajador = trabajadorRepository.save(trabajador);
@@ -224,9 +214,22 @@ public class UsuarioCampoService {
                 || pinAccesoEventoRepository.existsByUsuarioCampoId(usuarioId);
     }
 
+    /**
+     * La ficha del mismo nombre si está libre, bloqueada antes de comprobarlo (dos
+     * altas a la vez se ponen en cola); si ya tiene un usuario de la App vigente,
+     * una ficha nueva: compartirla le enseñaría al operario las tarjetas y el PIN del otro.
+     */
+    private Trabajador fichaPorNombre(String nombre, String apellidos, String dni) {
+        String ape = apellidos != null ? apellidos : "";
+        return trabajadorResolver.buscar(nombre, ape, null, dni)
+                .flatMap(t -> trabajadorRepository.findByIdBloqueando(t.getId()))
+                .filter(t -> !usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(t.getId()))
+                .orElseGet(() -> trabajadorResolver.crearNuevo(nombre, ape, null, dni, OrigenTrabajador.CAMPO));
+    }
+
     /** La ficha elegida en el aviso de «ficha parecida»: existente, no borrada, sin usuario de la App y sin otro DNI. */
     private Trabajador fichaElegida(Long trabajadorId, String dni) {
-        Trabajador trabajador = trabajadorRepository.findById(trabajadorId)
+        Trabajador trabajador = trabajadorRepository.findByIdBloqueando(trabajadorId)
                 .filter(t -> !t.isEliminado())
                 .orElseThrow(() -> new ResourceNotFoundException("Trabajador", trabajadorId));
         if (usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(trabajadorId)) {

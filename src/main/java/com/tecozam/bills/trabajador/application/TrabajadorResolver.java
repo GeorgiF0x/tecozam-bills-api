@@ -56,9 +56,21 @@ public class TrabajadorResolver {
             String dniNie,
             OrigenTrabajador origen) {
 
-        Optional<Trabajador> existente = buscar(nombre, apellidos, email, dniNie);
-        if (existente.isPresent()) return existente.get();
+        return buscar(nombre, apellidos, email, dniNie)
+                .orElseGet(() -> crearNuevo(nombre, apellidos, email, dniNie, origen));
+    }
 
+    /**
+     * Crea una ficha sin buscar antes. El alta de la App la usa cuando la ficha
+     * del mismo nombre ya tiene un usuario: compartirla le enseñaria al nuevo
+     * operario las tarjetas y el PIN del otro.
+     */
+    public Trabajador crearNuevo(
+            String nombre,
+            String apellidos,
+            String email,
+            String dniNie,
+            OrigenTrabajador origen) {
         Trabajador nuevo = Trabajador.builder()
                 .nombre(safe(nombre))
                 .apellidos(safe(apellidos))

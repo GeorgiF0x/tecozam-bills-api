@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -161,7 +163,7 @@ class UsuarioCampoServiceTest {
                 .origen(OrigenTrabajador.IMPORTACION).activo(true).build();
         ficha.setId(7L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
-        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(trabajadorRepository.findByIdBloqueando(7L)).thenReturn(Optional.of(ficha));
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(false);
         when(trabajadorRepository.save(any(Trabajador.class))).thenAnswer(inv -> inv.getArgument(0));
         when(passwordEncoder.encode("Espadas123")).thenReturn("hash");
@@ -178,7 +180,7 @@ class UsuarioCampoServiceTest {
         Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas").activo(true).build();
         ficha.setId(7L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
-        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(trabajadorRepository.findByIdBloqueando(7L)).thenReturn(Optional.of(ficha));
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(true);
 
         assertThatThrownBy(() -> service.crear(alta(7L)))
@@ -194,7 +196,7 @@ class UsuarioCampoServiceTest {
         ficha.setId(7L);
         ficha.softDelete();
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
-        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(trabajadorRepository.findByIdBloqueando(7L)).thenReturn(Optional.of(ficha));
 
         assertThatThrownBy(() -> service.crear(alta(7L))).isInstanceOf(ResourceNotFoundException.class);
         verify(usuarioCampoRepository, never()).save(any(UsuarioCampo.class));
@@ -206,7 +208,7 @@ class UsuarioCampoServiceTest {
         Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas").dniNie("11111111H").activo(true).build();
         ficha.setId(7L);
         when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
-        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ficha));
+        when(trabajadorRepository.findByIdBloqueando(7L)).thenReturn(Optional.of(ficha));
         when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.crear(new CrearUsuarioCampoRequest(
@@ -214,5 +216,61 @@ class UsuarioCampoServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("El DNI no coincide");
         verify(usuarioCampoRepository, never()).save(any(UsuarioCampo.class));
+    }
+
+    @Test
+    @DisplayName("crear con trabajadorId bloquea la ficha antes de comprobar si ya tiene usuario (dos admins a la vez)")
+    void crear_conTrabajadorId_bloqueaAntesDeComprobar() {
+        Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas").activo(true).build();
+        ficha.setId(7L);
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorRepository.findByIdBloqueando(7L)).thenReturn(Optional.of(ficha));
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(7L)).thenReturn(false);
+        when(usuarioCampoRepository.save(any(UsuarioCampo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.crear(alta(7L));
+
+        InOrder orden = inOrder(trabajadorRepository, usuarioCampoRepository);
+        orden.verify(trabajadorRepository).findByIdBloqueando(7L);
+        orden.verify(usuarioCampoRepository).existsByTrabajadorIdAndEliminadoEnIsNull(7L);
+        orden.verify(usuarioCampoRepository).save(any(UsuarioCampo.class));
+    }
+
+    @Test
+    @DisplayName("crear sin trabajadorId reutiliza la ficha libre del mismo nombre, bloqueada antes de comprobar")
+    void crear_sinTrabajadorId_fichaLibre_laReutilizaBloqueada() {
+        Trabajador ficha = Trabajador.builder().nombre("Jorge").apellidos("Espadas")
+                .origen(OrigenTrabajador.CAMPO).activo(true).build();
+        ficha.setId(9L);
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorResolver.buscar("Jorge", "Espadas", null, null)).thenReturn(Optional.of(ficha));
+        when(trabajadorRepository.findByIdBloqueando(9L)).thenReturn(Optional.of(ficha));
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(9L)).thenReturn(false);
+        when(usuarioCampoRepository.save(any(UsuarioCampo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.crear(alta(null)).trabajadorId()).isEqualTo(9L);
+
+        InOrder orden = inOrder(trabajadorRepository, usuarioCampoRepository);
+        orden.verify(trabajadorRepository).findByIdBloqueando(9L);
+        orden.verify(usuarioCampoRepository).existsByTrabajadorIdAndEliminadoEnIsNull(9L);
+        verify(trabajadorResolver, never()).crearNuevo(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("crear sin trabajadorId: si la ficha del mismo nombre ya tiene usuario de la App, crea otra en vez de compartirla")
+    void crear_sinTrabajadorId_fichaConUsuario_creaOtra() {
+        Trabajador ocupada = Trabajador.builder().nombre("Jorge").apellidos("Espadas").activo(true).build();
+        ocupada.setId(9L);
+        Trabajador nueva = Trabajador.builder().nombre("Jorge").apellidos("Espadas")
+                .origen(OrigenTrabajador.CAMPO).activo(true).build();
+        nueva.setId(10L);
+        when(usuarioCampoRepository.existsByUsername("jorge.espadas")).thenReturn(false);
+        when(trabajadorResolver.buscar("Jorge", "Espadas", null, null)).thenReturn(Optional.of(ocupada));
+        when(trabajadorRepository.findByIdBloqueando(9L)).thenReturn(Optional.of(ocupada));
+        when(usuarioCampoRepository.existsByTrabajadorIdAndEliminadoEnIsNull(9L)).thenReturn(true);
+        when(trabajadorResolver.crearNuevo("Jorge", "Espadas", null, null, OrigenTrabajador.CAMPO)).thenReturn(nueva);
+        when(usuarioCampoRepository.save(any(UsuarioCampo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.crear(alta(null)).trabajadorId()).isEqualTo(10L);
     }
 }

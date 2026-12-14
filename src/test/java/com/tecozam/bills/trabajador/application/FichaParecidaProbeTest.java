@@ -73,6 +73,7 @@ class FichaParecidaProbeTest {
                         && t.getNombre().equalsIgnoreCase(i.getArgument(0))
                         && t.getApellidos().equalsIgnoreCase(i.getArgument(1))).toList());
         when(trabajadorRepository.findById(any())).thenAnswer(i -> fichas.stream().filter(t -> t.getId().equals(i.getArgument(0))).findFirst());
+        when(trabajadorRepository.findByIdBloqueando(any())).thenAnswer(i -> fichas.stream().filter(t -> t.getId().equals(i.getArgument(0))).findFirst());
         when(trabajadorRepository.save(any(Trabajador.class))).thenAnswer(i -> i.getArgument(0));
         when(passwordEncoder.encode(any())).thenReturn("x");
     }
