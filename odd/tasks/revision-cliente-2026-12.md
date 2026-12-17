@@ -22,6 +22,9 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 - **S7. Buscar usuarios por nombre.** Usuario: «y en usuarios buscar por nombre por si tenemos que buscar a alguien». Captura `IMG_DICIEMBRE/image copy 2.png`: lista de operarios (119), con las columnas Usuario, Nombre, Teléfono, Estado y Creado, y sin buscador.
   - Buscador en las dos pestañas (Oficina y Campo), sin distinguir tildes ni mayúsculas, por usuario y nombre (y por email en Oficina).
 
+- **S8. Fichero de errores de Diego.** Usuario: «esto es lo que venia … en el fichero que me amndo diego en la ultima entrega , no la de ahora». Fichero `errores-antes-v1.0.24.txt`, con un solo error:
+  - «2026-12-11T10:00:26.894Z ERROR … Error no controlado en /api/operaciones: ServletOutputStream failed to write: java.io.IOException: Connection reset by peer» (`AsyncRequestNotUsableException`).
+
 ## Tasks
 
 | ID | Spec | Tipo | Estado | Ruta | Commit |
@@ -33,6 +36,7 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 | T5 | S5 | mejora | recibido; analizar y proponer | — | — |
 | T6 | S6 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T7 | S7 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
+| T8 | S8 | duda | respondida: inofensivo; mejora opcional de registrarlo como aviso | — | — |
 
 Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bueno del usuario) o datos (se arregla en su base de datos, no en el código).
 
@@ -54,4 +58,8 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
   - El test del recorrido web que importa una factura la busca con el buscador, así que no depende del orden.
 - **L5 (2026-12-17):** RDD de T6 y T7, con consentimiento («Revisar este cambio»). review-25cbe4113e2b7bec, con las lentes de legibilidad y fiabilidad, queda aprobada y reconocida. Deja una sugerencia informativa en `usuarios/page.tsx:69-71`.
 - **L6 (2026-12-17):** el usuario contestó «Sí, súbelo a la demo». La web 8be37a5 está en main y en la demo. Contra la demo, `regresion-web` y `recorrido-web` dan 125 en verde y 1 omitida. Para el cliente solo hace falta el «Sync fork» de la web, sin tocar el backend.
+- **L7 (2026-12-17):** S8. El fichero sale del paso 3 de la guía de la v1.0.24: recoge los errores del contenedor anterior, la v1.0.23, antes de actualizar. Tiene un solo error, del 11/12.
+  - «Connection reset by peer» significa que el navegador cerró la conexión mientras el servidor enviaba la lista de operaciones: se cambió de página, se recargó o se cayó la red. Es una consulta, así que no se pierde nada.
+  - En la v1.0.22 salió lo mismo en `/api/facturas`.
+  - Mejora opcional, pendiente del visto bueno del usuario: que `GlobalExceptionHandler` lo registre como aviso y no como «Error no controlado».
 
