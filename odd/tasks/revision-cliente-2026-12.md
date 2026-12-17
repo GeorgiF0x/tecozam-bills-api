@@ -36,7 +36,7 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 | T5 | S5 | mejora | recibido; analizar y proponer | — | — |
 | T6 | S6 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T7 | S7 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
-| T8 | S8 | mejora aprobada | hecha en `fix/aviso-conexion-cerrada`, sin subir | inline (api) | api 83a46d4 |
+| T8 | S8 | mejora aprobada | en main y en la demo; al cliente, en la próxima actualización del backend | inline (api) | api 83a46d4 |
 
 Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bueno del usuario) o datos (se arregla en su base de datos, no en el código).
 
@@ -68,4 +68,10 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
   - GREEN: 4/4.
   - El commit 83a46d4 se hizo antes de tener la suite completa: la primera pasada no llegó a ejecutarse porque Docker Desktop no estaba arrancado tras reiniciar el equipo. Se repite.
   - Suite completa con Docker arrancado: 767/767.
+- **L9 (2026-12-17):** RDD de T8 con consentimiento («Revisar este cambio»).
+  - review-a54e96951fcebbba, con las lentes de resiliencia y legibilidad, queda aprobada y reconocida.
+  - Avisos informativos:
+    - el `return null` del manejador es lo que hace Spring con esta excepción: `HttpEntityMethodProcessor` da la petición por atendida sin escribir respuesta;
+    - una sugerencia sobre los tests.
+  - Subido a main (83a46d4 y la documentación).
 
