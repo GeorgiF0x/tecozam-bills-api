@@ -99,7 +99,8 @@ app:
     tipo: ${STORAGE_TIPO:disco}
     s3:
       bucket: ${STORAGE_S3_BUCKET:}
-      region: ${STORAGE_S3_REGION:eu-south-2}
+      # Vacía: auto con Cloudflare R2 y eu-south-2 (Madrid) en los demás casos.
+      region: ${STORAGE_S3_REGION:}
       # Vacío para AWS; la URL del servicio para uno compatible (Cloudflare R2, MinIO...).
       endpoint: ${STORAGE_S3_ENDPOINT:}
       # Vacías: credenciales por defecto de AWS (AWS_ACCESS_KEY_ID..., rol del servidor).

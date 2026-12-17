@@ -116,6 +116,21 @@ class AlmacenS3Test {
     }
 
     @Test
+    void regionVacia_conCloudflareR2UsaAuto() {
+        // R2 de verdad rechaza eu-south-2: «Must be one of: wnam, enam, weur, eeur, apac, oc, auto».
+        assertThat(AlmacenS3.region("", "https://abc.eu.r2.cloudflarestorage.com")).isEqualTo("auto");
+        assertThat(AlmacenS3.region(null, "https://abc.r2.cloudflarestorage.com/")).isEqualTo("auto");
+    }
+
+    @Test
+    void regionVaciaSinR2_siguiendoMadrid_yUnaRegionIndicadaSeRespeta() {
+        assertThat(AlmacenS3.region(" ", "")).isEqualTo("eu-south-2");
+        assertThat(AlmacenS3.region("", "http://localhost:9000")).isEqualTo("eu-south-2");
+        assertThat(AlmacenS3.region(" weur ", "https://abc.eu.r2.cloudflarestorage.com")).isEqualTo("weur");
+        assertThat(AlmacenS3.region("eu-west-1", "")).isEqualTo("eu-west-1");
+    }
+
+    @Test
     void sinBucket_noArrancaYDiceQueVariableFalta() {
         assertThatThrownBy(() -> new AlmacenS3(cliente, " "))
                 .isInstanceOf(IllegalStateException.class)

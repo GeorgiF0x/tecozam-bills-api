@@ -46,7 +46,7 @@ public class AlmacenS3 {
 
     @Autowired
     public AlmacenS3(@Value("${app.storage.s3.bucket:}") String bucket,
-                     @Value("${app.storage.s3.region:eu-south-2}") String region,
+                     @Value("${app.storage.s3.region:}") String region,
                      @Value("${app.storage.s3.endpoint:}") String endpoint,
                      @Value("${app.storage.s3.access-key:}") String accessKey,
                      @Value("${app.storage.s3.secret-key:}") String secretKey,
@@ -69,8 +69,7 @@ public class AlmacenS3 {
                 : StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey.trim(), secretKey));
         boolean compatible = endpoint != null && !endpoint.isBlank();
         var builder = S3Client.builder()
-                // STORAGE_S3_REGION= vacia no debe tumbar el arranque; R2 usa «auto».
-                .region(Region.of(region == null || region.isBlank() ? "eu-south-2" : region.trim()))
+                .region(Region.of(region(region, endpoint)))
                 .credentialsProvider(credenciales)
                 .serviceConfiguration(S3Configuration.builder()
                         .pathStyleAccessEnabled(pathStyle)
@@ -85,6 +84,17 @@ public class AlmacenS3 {
                     .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED);
         }
         return builder.build();
+    }
+
+    /**
+     * Empty STORAGE_S3_REGION: "auto" for Cloudflare R2, which rejects any AWS region name,
+     * and eu-south-2 (Madrid) otherwise. A region that is set is used as is.
+     */
+    static String region(String region, String endpoint) {
+        if (region != null && !region.isBlank()) {
+            return region.trim();
+        }
+        return endpoint != null && endpoint.contains(".r2.cloudflarestorage.com") ? "auto" : "eu-south-2";
     }
 
     static boolean esRuta(String ruta) {

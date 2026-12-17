@@ -16,6 +16,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * S3_TEST_ENDPOINT (y S3_TEST_BUCKET, que ya exista); por ejemplo, con S3Mock en local:
  * {@code docker run -d -p 9090:9090 -e COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=tecozam-fotos adobe/s3mock}
  * y {@code S3_TEST_ENDPOINT=http://localhost:9090 S3_TEST_BUCKET=tecozam-fotos}.
+ * Para Cloudflare R2: S3_TEST_REGION=auto. Sin S3_TEST_REGION se usa la región por defecto
+ * de AlmacenS3, igual que en producción con STORAGE_S3_REGION vacía.
  */
 @EnabledIfEnvironmentVariable(named = "S3_TEST_ENDPOINT", matches = ".+")
 class AlmacenS3ServidorIT {
@@ -25,7 +27,7 @@ class AlmacenS3ServidorIT {
 
     @BeforeEach
     void setUp() {
-        s3 = new AlmacenS3(System.getenv("S3_TEST_BUCKET"), "eu-south-2", System.getenv("S3_TEST_ENDPOINT"),
+        s3 = new AlmacenS3(System.getenv("S3_TEST_BUCKET"), valor("S3_TEST_REGION", ""), System.getenv("S3_TEST_ENDPOINT"),
                 valor("S3_TEST_ACCESS_KEY", "prueba"), valor("S3_TEST_SECRET_KEY", "prueba"), true);
         almacen = new FileStorageService();
         ReflectionTestUtils.setField(almacen, "storagePath", "no-se-usa");

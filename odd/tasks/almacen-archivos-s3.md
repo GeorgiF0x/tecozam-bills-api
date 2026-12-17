@@ -28,6 +28,7 @@ Rama: `feat/almacen-s3` en api. Entrega: ask-on-risk. Tests: JUnit e IT con `MSS
 | T4 | S3 | Almacén S3 (AWS SDK v2) activable por configuración, con IT contra un servidor S3 (S3Mock) | hecha y verificada | inline | a717db7, bfd4c6e |
 | T5 | S4 | Migración de disco a S3, con simulación | hecha | inline | ver L5 |
 | T6 | S5 | Documentación de activación | hecha | inline | ver L5 |
+| T7 | S3 | Prueba contra Cloudflare R2 real (cuenta de pruebas del usuario) y región por defecto válida para R2 | hecha | inline | ver L10 |
 
 Riesgo previsto:
 - T4: ítem 2 (credenciales) e ítem 5 (dependencia nueva).
@@ -120,3 +121,15 @@ Llevan verificador independiente y RDD.
   - Contra la demo, `regresion-api`, `regresion-web` y `recorrido-web` dan 169 en verde y 1 omitida, incluida «detalle de un ticket con foto: la foto se ve».
   - Pendiente: la cuenta R2 de Tecozam, para activarlo y probar contra R2 real.
 
+- **L10 (2026-12-18):** prueba contra Cloudflare R2 real.
+  - Petición del usuario: «deberiamos de probar el r2 con mi cuenta de cloudflare ? para ver si funciona bien ?». Se hace con su cuenta, no con la de Tecozam, con el bucket `tecozam-test` (jurisdicción `eu`) creado por el MCP de Cloudflare y un token «Object Read & Write» limitado a ese bucket. Las claves están en el `.env` del backend como `S3_TEST_*`.
+  - Fallo encontrado: sin `STORAGE_S3_REGION`, el backend firmaba con `eu-south-2` y R2 lo rechaza: «The region name 'eu-south-2' is not valid. Must be one of: wnam, enam, weur, eeur, apac, oc, auto». Arreglo:
+    - `AlmacenS3.region(region, endpoint)` usa `auto` si la región está vacía y el endpoint es de R2, y `eu-south-2` en los demás casos;
+    - el valor por defecto en `application.yml` pasa a vacío;
+    - la documentación lo explica.
+  - Evidencia:
+    - `AlmacenS3ServidorIT` contra R2, sin región: 3 errores antes (RED) y 3/3 después; con `S3_TEST_REGION=auto`, 3/3.
+    - Backend local (perfil dev, sin `STORAGE_S3_REGION`): «se puede escribir en s3://tecozam-test».
+    - `testigo-fotos.spec.ts` contra ese backend: 2 pasadas en verde, y la foto está en el bucket (`tickets/2026/12/ticket_50178_0_….png`, `image/png`).
+  - La migración no se probó contra R2: la BD de desarrollo no tiene archivos en disco.
+  - De paso: la BD de desarrollo `tecozam_bills` no tenía V43/V44 (Hibernate `update` no añade columnas NOT NULL a tablas con filas), y por eso fallaban 176 tests de integración por validación de esquema. Se aplicaron V43 y V44 a mano, sin tocar datos.

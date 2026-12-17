@@ -49,7 +49,7 @@ Variables de entorno (en el `.env` del backend):
 |---|---|
 | `STORAGE_TIPO` | `s3`. Solo admite `disco` (o vacío) y `s3`: con otro valor el backend no arranca y lo dice. |
 | `STORAGE_S3_BUCKET` | Nombre del bucket, que ya tiene que existir. Obligatoria: sin ella el backend no arranca y lo dice. |
-| `STORAGE_S3_REGION` | Por defecto `eu-south-2` (Madrid). |
+| `STORAGE_S3_REGION` | Si se deja vacía, `auto` cuando el endpoint es de Cloudflare R2 (R2 no acepta otra) y `eu-south-2` (Madrid) en los demás casos. |
 | `STORAGE_S3_ACCESS_KEY` y `STORAGE_S3_SECRET_KEY` | Claves de un usuario con acceso solo a ese bucket. Si se dejan vacías, se usan las credenciales por defecto de AWS (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` o el rol del servidor). |
 | `STORAGE_S3_ENDPOINT` | Vacío para AWS. Para un servicio compatible (Cloudflare R2, Wasabi, MinIO…), su URL. |
 | `STORAGE_S3_PATH_STYLE` | `true` para MinIO y otros que no admiten el bucket en el nombre del host. |
