@@ -25,6 +25,9 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 - **S8. Fichero de errores de Diego.** Usuario: «esto es lo que venia … en el fichero que me amndo diego en la ultima entrega , no la de ahora». Fichero `errores-antes-v1.0.24.txt`, con un solo error:
   - «2026-12-11T10:00:26.894Z ERROR … Error no controlado en /api/operaciones: ServletOutputStream failed to write: java.io.IOException: Connection reset by peer» (`AsyncRequestNotUsableException`).
 
+- **S9. Ver la foto desde la lista de tickets.** Usuario: «en la lista de tikets le ponemos un icono de imagen o ojo para que vean la foto del tiket , desde ahi ademas de dejarla en el modal del detalle?».
+  - Un icono de imagen («Ver foto») en las acciones de cada fila con foto. Abre una ventana solo con las fotos, más grandes, y el detalle sigue igual.
+
 ## Tasks
 
 | ID | Spec | Tipo | Estado | Ruta | Commit |
@@ -37,6 +40,7 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 | T6 | S6 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T7 | S7 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T8 | S8 | mejora aprobada | en main y en la demo; al cliente, en la próxima actualización del backend | inline (api) | api 83a46d4 |
+| T9 | S9 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 567f3a5 |
 
 Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bueno del usuario) o datos (se arregla en su base de datos, no en el código).
 
@@ -74,4 +78,9 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
     - el `return null` del manejador es lo que hace Spring con esta excepción: `HttpEntityMethodProcessor` da la petición por atendida sin escribir respuesta;
     - una sugerencia sobre los tests.
   - Subido a main (83a46d4 y la documentación).
+- **L10 (2026-12-17):** T9 hecha.
+  - Icono «Ver foto» (`ImageIcon`) en las filas con foto. Abre `FotosDialog`, que reutiliza `FotoTicket` en tamaño grande.
+  - RED: 1 fallo, porque no había botón. GREEN: `revision-cliente.spec.ts` 4/4 y `regresion-web` 63/63 en local.
+  - RDD review-35fc7ff9841f49ca, aprobada y reconocida. Su aviso: el `imagenUrl` antiguo se pinta sin token, igual que en el detalle actual.
+  - Subido a main (web 567f3a5). Contra la demo, `regresion-web` y `recorrido-web` dan 126 en verde y 1 omitida.
 
