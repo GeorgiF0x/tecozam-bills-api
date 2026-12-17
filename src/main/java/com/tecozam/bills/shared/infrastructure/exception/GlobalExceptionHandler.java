@@ -3,6 +3,7 @@ package com.tecozam.bills.shared.infrastructure.exception;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.LocalDateTime;
@@ -143,6 +145,13 @@ public class GlobalExceptionHandler {
                     "No se puede completar la operación: choca con otros datos ya guardados "
                             + "(un registro repetido o con historial asociado).",
                     request, null);
+        }
+        // El navegador cerró la conexión mientras se le enviaba la respuesta (cambió de
+        // página, recargó o se cortó la red): no es un fallo del servidor y no hay a
+        // quién responder. Aviso, no «Error no controlado» en los ficheros de errores.
+        if (ex instanceof AsyncRequestNotUsableException || ex instanceof ClientAbortException) {
+            log.warn("El navegador cerró la conexión en {} antes de recibir la respuesta: {}", path, ex.getMessage());
+            return null;
         }
         // Excepciones de Spring MVC que ya traen su 4xx (ruta inexistente,
         // metodo no permitido, falta un parametro...): error del cliente, no 500

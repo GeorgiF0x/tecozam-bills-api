@@ -62,4 +62,39 @@ class GlobalExceptionHandlerTest {
                 .doesNotContainIgnoringCase("delete")
                 .doesNotContain("FK_");
     }
+
+    // S8 de la revision del cliente: el navegador cierra la conexion mientras se le envia la
+    // respuesta (cambia de pagina o recarga). No es un fallo del servidor: aviso, sin traza,
+    // para que no salga como «Error no controlado» en el fichero de errores de las actualizaciones.
+    @Test
+    void handleGeneric_elNavegadorCierraLaConexion_esUnAvisoSinRespuesta() {
+        var ex = new org.springframework.web.context.request.async.AsyncRequestNotUsableException(
+                "ServletOutputStream failed to write: java.io.IOException: Connection reset by peer",
+                new java.io.IOException("Connection reset by peer"));
+        ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("GET", "/api/operaciones"));
+
+        var response = handler.handleGeneric(ex, request);
+
+        assertThat(response).as("la conexion ya esta cerrada: no se escribe respuesta").isNull();
+        assertThat(logAppender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel().toString()).isEqualTo("WARN");
+            assertThat(event.getFormattedMessage())
+                    .contains("/api/operaciones")
+                    .contains("navegador cerró la conexión")
+                    .doesNotContain("Error no controlado");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void handleGeneric_clientAbortDeTomcat_tambienEsUnAviso() {
+        var ex = new org.apache.catalina.connector.ClientAbortException(new java.io.IOException("Broken pipe"));
+        ServletWebRequest request = new ServletWebRequest(new MockHttpServletRequest("GET", "/api/facturas"));
+
+        var response = handler.handleGeneric(ex, request);
+
+        assertThat(response).isNull();
+        assertThat(logAppender.list).singleElement()
+                .satisfies(event -> assertThat(event.getLevel().toString()).isEqualTo("WARN"));
+    }
 }
