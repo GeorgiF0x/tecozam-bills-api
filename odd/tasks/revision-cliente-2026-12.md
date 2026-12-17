@@ -36,7 +36,7 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 | T5 | S5 | mejora | recibido; analizar y proponer | — | — |
 | T6 | S6 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T7 | S7 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
-| T8 | S8 | duda | respondida: inofensivo; mejora opcional de registrarlo como aviso | — | — |
+| T8 | S8 | mejora aprobada | hecha en `fix/aviso-conexion-cerrada`, sin subir | inline (api) | api 83a46d4 |
 
 Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bueno del usuario) o datos (se arregla en su base de datos, no en el código).
 
@@ -62,4 +62,10 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
   - «Connection reset by peer» significa que el navegador cerró la conexión mientras el servidor enviaba la lista de operaciones: se cambió de página, se recargó o se cayó la red. Es una consulta, así que no se pierde nada.
   - En la v1.0.22 salió lo mismo en `/api/facturas`.
   - Mejora opcional, pendiente del visto bueno del usuario: que `GlobalExceptionHandler` lo registre como aviso y no como «Error no controlado».
+- **L8 (2026-12-17):** el usuario aprueba la mejora de S8 («vale»).
+  - `GlobalExceptionHandler.handleGeneric` registra `AsyncRequestNotUsableException` y `ClientAbortException` como aviso, sin traza ni respuesta (`return null`, como hace Spring en `ResponseEntityExceptionHandler`).
+  - RED: 2 fallos en `GlobalExceptionHandlerTest`; acababan en 500 con «Error no controlado».
+  - GREEN: 4/4.
+  - El commit 83a46d4 se hizo antes de tener la suite completa: la primera pasada no llegó a ejecutarse porque Docker Desktop no estaba arrancado tras reiniciar el equipo. Se repite.
+  - Suite completa con Docker arrancado: 767/767.
 
