@@ -25,7 +25,7 @@ Rama: `feat/almacen-s3` en api. Entrega: ask-on-risk. Tests: JUnit e IT con `MSS
 | T1 | S2 | Instrucciones a Diego: recuperar las fotos y confirmar el volumen | mensaje listo (`scratchpad/mensaje-diego-fotos.txt`) | inline | — |
 | T2 | S2 | Comprobación del almacén al arrancar | hecha | inline | 11556d7 |
 | T3 | S3 | `FileStorageService` también lee (`leer`), y `obtenerFotoLinea` lo usa; sin cambios de comportamiento | hecha | inline | 11556d7 |
-| T4 | S3 | Almacén S3 (AWS SDK v2) activable por configuración, con IT contra un servidor S3 (S3Mock) | hecha; verificador en curso | inline | ver L4 |
+| T4 | S3 | Almacén S3 (AWS SDK v2) activable por configuración, con IT contra un servidor S3 (S3Mock) | hecha y verificada | inline | a717db7, bfd4c6e |
 | T5 | S4 | Migración de disco a S3, con simulación | hecha | inline | ver L5 |
 | T6 | S5 | Documentación de activación | hecha | inline | ver L5 |
 
@@ -108,4 +108,8 @@ Llevan verificador independiente y RDD.
   - **Tests:** RED, no compilaba (`detenida`); B1 y B2 ya los habían demostrado las sondas del verificador. GREEN: ComprobacionAlmacenTest 6/6, AlmacenS3Test 10/10, MigracionAlmacenServiceTest 7/7, FileStorageServiceTest 10/10 y AlmacenS3ServidorIT 3/3 contra S3Mock con los ajustes de R2.
   - **Suite completa:** 802, sin fallos y con 3 omitidos.
   - **Pendiente:** no se ha probado contra R2 de verdad, por falta de cuenta.
+- **L7 (2026-12-17):** recheck del verificador sobre bfd4c6e, limitado a B1 y B2, con 4/4 sondas:
+  - **B1 cerrado:** el mensaje habla de «bucket, credenciales y endpoint (STORAGE_S3_*)» con bucket inexistente, con S3 caído y sin claves.
+  - **B2 cerrado:** «STORAGE_TIPO vale «aws»: tiene que ser «disco» (por defecto) o «s3».»
+  - El verificador borró su carpeta temporal y la BD `tecozam_verif_s3`.
 
