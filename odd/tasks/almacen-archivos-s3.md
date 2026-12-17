@@ -115,4 +115,8 @@ Llevan verificador independiente y RDD.
 - **L8 (2026-12-17):** RDD de la rama, con consentimiento («Revisar este cambio»).
   - review-7baf4346638e3c38, con las lentes de riesgo, resiliencia y fiabilidad, queda aprobada y reconocida.
   - Aviso informativo, para más adelante: `MigracionAlmacenService.java:63` llama a `almacen.existe(...)` fuera del `try`, así que una ruta imposible de interpretar pararía la migración en vez de contarse como error.
+- **L9 (2026-12-17):** el usuario contestó «Sí, súbelo». Subido a main (9526c8d).
+  - La demo despliega el backend nuevo: la migración responde 400 «El almacén S3 no está activo», en modo disco.
+  - Contra la demo, `regresion-api`, `regresion-web` y `recorrido-web` dan 169 en verde y 1 omitida, incluida «detalle de un ticket con foto: la foto se ve».
+  - Pendiente: la cuenta R2 de Tecozam, para activarlo y probar contra R2 real.
 
