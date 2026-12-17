@@ -26,8 +26,8 @@ Rama: `feat/almacen-s3` en api. Entrega: ask-on-risk. Tests: JUnit e IT con `MSS
 | T2 | S2 | Comprobación del almacén al arrancar | hecha | inline | 11556d7 |
 | T3 | S3 | `FileStorageService` también lee (`leer`), y `obtenerFotoLinea` lo usa; sin cambios de comportamiento | hecha | inline | 11556d7 |
 | T4 | S3 | Almacén S3 (AWS SDK v2) activable por configuración, con IT contra un servidor S3 (S3Mock) | hecha; verificador en curso | inline | ver L4 |
-| T5 | S4 | Migración de disco a S3, con simulación | pendiente | inline | — |
-| T6 | S5 | Documentación de activación | pendiente | inline | — |
+| T5 | S4 | Migración de disco a S3, con simulación | hecha | inline | ver L5 |
+| T6 | S5 | Documentación de activación | hecha | inline | ver L5 |
 
 Riesgo previsto:
 - T4: ítem 2 (credenciales) e ítem 5 (dependencia nueva).
@@ -70,4 +70,19 @@ Llevan verificador independiente y RDD.
     - `GET /api/tickets/lineas/1/foto` devuelve 200, `image/png` y 9799 bytes, con la firma PNG.
   - El jar pasa de 93,5 MB a 103 MB.
   - Suite completa en modo disco: 787, sin fallos y con 3 omitidos (el IT de S3, que solo se ejecuta con `S3_TEST_ENDPOINT`).
+- **L5 (2026-12-17):** T5 y T6 hechas.
+  - **Código de T5:**
+    - `MigracionAlmacenService` y `POST /api/admin/almacen/migrar-a-s3?simular=true|false` (solo ADMIN).
+    - Simula por defecto, no usa transacción y cambia la ruta con `WHERE id = ? AND <col> = <ruta anterior>`.
+    - Sube una sola vez el archivo que comparten varias líneas, no borra el disco y cuenta errores sin pararse.
+    - `FileStorageService` gana `copiarAS3` (la clave es la ruta relativa al almacén; si el archivo está fuera, va a `migrados/<nombre>`) y `s3Activo`.
+  - **Tests:** RED, no compilaba sin el servicio. GREEN: MigracionAlmacenServiceTest 5/5 y FileStorageServiceTest 10/10.
+  - **Prueba de punta a punta** sobre SQL Server real (BD `tecozam_migr`) y S3Mock:
+    - en modo disco, `regresion-api` 43/43, que deja 7 fotos en disco; se borra una a mano. La migración responde 400 «El almacén S3 no está activo…».
+    - Al rearrancar en modo S3, el log dice «faltan 2 de 16 archivos de disco» (16 líneas para 7 archivos).
+    - Simulación: 14 por mover y 2 que faltan, sin cambios.
+    - De verdad: 14 movidas; en la BD quedan 14 `s3://` y 2 de disco.
+    - Repetida: 0 movidas y 14 ya en S3. La foto migrada devuelve 200 desde S3, y los archivos del disco siguen.
+  - **T6:** `docs/almacen-archivos.md` (activar S3, permisos del bucket, mensajes del log y migración con curl).
+  - **Suite completa:** 794, sin fallos y con 3 omitidos (el IT de S3).
 
