@@ -39,4 +39,26 @@ class FileStorageServiceTest {
 
         assertThat(ruta).endsWith(".xlsx");
     }
+
+    @Test
+    @DisplayName("leer devuelve los bytes de lo que se guardo, con la ruta que devolvio el guardado")
+    void leer_loQueSeGuardo(@TempDir Path tempDir) throws IOException {
+        FileStorageService almacen = service(tempDir);
+        MockMultipartFile foto = new MockMultipartFile("foto", "f.jpg", "image/jpeg", new byte[]{4, 5, 6});
+
+        String ruta = almacen.saveTicketFoto(foto, 7L, 0);
+
+        assertThat(almacen.leer(ruta)).containsExactly(4, 5, 6);
+        assertThat(almacen.existe(ruta)).isTrue();
+    }
+
+    @Test
+    @DisplayName("leer una ruta que ya no esta en el almacen lanza IOException (la web la ve como 404)")
+    void leer_rutaAusente_lanzaIOException(@TempDir Path tempDir) {
+        FileStorageService almacen = service(tempDir);
+        String ausente = tempDir.resolve("tickets/2026/10/no-esta.jpg").toString();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> almacen.leer(ausente)).isInstanceOf(IOException.class);
+        assertThat(almacen.existe(ausente)).isFalse();
+    }
 }

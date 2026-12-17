@@ -71,6 +71,32 @@ public class FileStorageService {
     }
 
     /**
+     * Crea la carpeta del almacen si falta y prueba a escribir y borrar un archivo.
+     * Devuelve la ruta absoluta; lanza IOException si no se puede escribir.
+     */
+    public Path comprobarEscritura() throws IOException {
+        Path dir = Paths.get(storagePath).toAbsolutePath().normalize();
+        Files.createDirectories(dir);
+        Files.delete(Files.createTempFile(dir, ".comprobacion-", ".tmp"));
+        return dir;
+    }
+
+    /** Los bytes del archivo que apunta la base de datos; IOException si no esta en el almacen. */
+    public byte[] leer(String ruta) throws IOException {
+        return Files.readAllBytes(Paths.get(ruta));
+    }
+
+    /** La ruta del almacen tal como esta configurada, para los mensajes del log. */
+    public String rutaConfigurada() {
+        return Paths.get(storagePath).toAbsolutePath().normalize().toString();
+    }
+
+    /** Si el archivo que apunta la base de datos esta en el almacen. */
+    public boolean existe(String ruta) {
+        return ruta != null && !ruta.isBlank() && Files.isRegularFile(Paths.get(ruta));
+    }
+
+    /**
      * Borra el PDF de una factura del disco (NEW-09). Es best-effort: si el path
      * no existe o no se puede borrar, se loggea como warn pero NO se lanza
      * excepción — la fuente de verdad es la BD.

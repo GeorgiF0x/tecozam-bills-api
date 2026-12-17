@@ -376,20 +376,27 @@ class TicketServiceTest {
     @DisplayName("obtenerFotoLinea devuelve los bytes de la foto cuando el ticket es propio")
     void obtenerFotoLinea_propia_devuelveBytes() throws Exception {
         mockTrabajadorCampo("campo1", trabajador);
-        java.nio.file.Path tmp = java.nio.file.Files.createTempFile("foto-test", ".png");
-        java.nio.file.Files.write(tmp, new byte[]{1, 2, 3});
-
         Ticket ticket = Ticket.builder().trabajador(trabajador).build();
-        TicketLinea linea = TicketLinea.builder().ticket(ticket).fotoUrl(tmp.toString()).build();
+        TicketLinea linea = TicketLinea.builder().ticket(ticket).fotoUrl("uploads/tickets/2026/12/t_1_0.png").build();
         when(ticketLineaRepository.findById(7L)).thenReturn(Optional.of(linea));
+        when(fileStorageService.leer("uploads/tickets/2026/12/t_1_0.png")).thenReturn(new byte[]{1, 2, 3});
 
-        try {
-            var foto = service.obtenerFotoLinea(7L, "campo1", false);
-            assertThat(foto.bytes()).containsExactly(1, 2, 3);
-            assertThat(foto.contentType()).isEqualTo("image/png");
-        } finally {
-            java.nio.file.Files.deleteIfExists(tmp);
-        }
+        var foto = service.obtenerFotoLinea(7L, "campo1", false);
+
+        assertThat(foto.bytes()).containsExactly(1, 2, 3);
+        assertThat(foto.contentType()).isEqualTo("image/png");
+    }
+
+    @Test
+    @DisplayName("obtenerFotoLinea con la foto apuntada en la BD pero ausente del almacen da 404 (caso tras actualizar)")
+    void obtenerFotoLinea_fotoAusenteDelAlmacen_noEncontrada() throws Exception {
+        Ticket ticket = Ticket.builder().trabajador(trabajador).build();
+        TicketLinea linea = TicketLinea.builder().ticket(ticket).fotoUrl("uploads/tickets/2026/10/t_1_0.jpg").build();
+        when(ticketLineaRepository.findById(7L)).thenReturn(Optional.of(linea));
+        when(fileStorageService.leer("uploads/tickets/2026/10/t_1_0.jpg")).thenThrow(new java.nio.file.NoSuchFileException("t_1_0.jpg"));
+
+        assertThatThrownBy(() -> service.obtenerFotoLinea(7L, "admin", true))
+                .isInstanceOf(com.tecozam.bills.shared.infrastructure.exception.ResourceNotFoundException.class);
     }
 
     @Test
@@ -409,21 +416,16 @@ class TicketServiceTest {
     @Test
     @DisplayName("obtenerFotoLinea como ADMIN puede ver la foto de cualquier trabajador")
     void obtenerFotoLinea_comoAdmin_puedeVerCualquierFoto() throws Exception {
-        java.nio.file.Path tmp = java.nio.file.Files.createTempFile("foto-test", ".jpg");
-        java.nio.file.Files.write(tmp, new byte[]{9, 9});
-
         Trabajador otro = new Trabajador();
         otro.setId(99L);
         Ticket ticket = Ticket.builder().trabajador(otro).build();
-        TicketLinea linea = TicketLinea.builder().ticket(ticket).fotoUrl(tmp.toString()).build();
+        TicketLinea linea = TicketLinea.builder().ticket(ticket).fotoUrl("uploads/tickets/2026/12/t_2_0.jpg").build();
         when(ticketLineaRepository.findById(7L)).thenReturn(Optional.of(linea));
+        when(fileStorageService.leer("uploads/tickets/2026/12/t_2_0.jpg")).thenReturn(new byte[]{9, 9});
 
-        try {
-            var foto = service.obtenerFotoLinea(7L, "admin", true);
-            assertThat(foto.bytes()).containsExactly(9, 9);
-        } finally {
-            java.nio.file.Files.deleteIfExists(tmp);
-        }
+        var foto = service.obtenerFotoLinea(7L, "admin", true);
+
+        assertThat(foto.bytes()).containsExactly(9, 9);
     }
 
     @Test

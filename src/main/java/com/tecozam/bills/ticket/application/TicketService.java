@@ -40,8 +40,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -221,7 +219,7 @@ public class TicketService {
 
         byte[] bytes;
         try {
-            bytes = Files.readAllBytes(Paths.get(linea.getFotoUrl()));
+            bytes = fileStorageService.leer(linea.getFotoUrl());
         } catch (IOException e) {
             throw new ResourceNotFoundException("Foto", lineaId);
         }

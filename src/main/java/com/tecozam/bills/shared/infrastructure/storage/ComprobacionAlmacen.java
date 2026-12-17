@@ -1,0 +1,60 @@
+package com.tecozam.bills.shared.infrastructure.storage;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.util.List;
+
+/**
+ * Al arrancar, deja en el log si el almacen de archivos (fotos de tickets y PDF de
+ * facturas) se puede usar y si faltan archivos que la base de datos tiene apuntados.
+ * Es lo que se mira al actualizar: tras la v1.0.24 el cliente no veia las fotos
+ * porque no estaban en la carpeta del contenedor nuevo, y nada lo decia.
+ */
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class ComprobacionAlmacen {
+
+    private static final String RUTAS_EN_BD = """
+            SELECT foto_url FROM ticket_lineas WHERE foto_url IS NOT NULL
+            UNION ALL
+            SELECT ruta_pdf FROM facturas WHERE ruta_pdf IS NOT NULL""";
+
+    private final FileStorageService fileStorageService;
+    private final JdbcTemplate jdbc;
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void alArrancar() {
+        comprobar();
+    }
+
+    void comprobar() {
+        try {
+            log.info("Almacén de archivos: se puede escribir en {}", fileStorageService.comprobarEscritura());
+        } catch (IOException | RuntimeException e) {
+            log.error("Almacén de archivos: no se puede escribir en {} ({}). Las fotos de los tickets y los PDF de las "
+                    + "facturas nuevos no se guardarán: revisad el volumen montado en /app/uploads y sus permisos.",
+                    fileStorageService.rutaConfigurada(), e.toString());
+        }
+        try {
+            List<String> rutas = jdbc.queryForList(RUTAS_EN_BD, String.class);
+            long faltan = rutas.stream().filter(r -> !fileStorageService.existe(r)).count();
+            if (faltan == 0) {
+                log.info("Almacén de archivos: están los {} archivos que apunta la base de datos", rutas.size());
+            } else {
+                log.error("Almacén de archivos: faltan {} de {} archivos que apunta la base de datos (fotos de tickets "
+                        + "y PDF de facturas). Si acabáis de actualizar, revisad que la copia de /app/uploads se haya "
+                        + "devuelto al contenedor.", faltan, rutas.size());
+            }
+        } catch (DataAccessException e) {
+            log.warn("No se pudo comprobar si faltan archivos en el almacén: {}", e.getMessage());
+        }
+    }
+}
