@@ -84,4 +84,14 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
   - RDD review-35fc7ff9841f49ca, aprobada y reconocida. Su aviso: el `imagenUrl` antiguo se pinta sin token, igual que en el detalle actual.
   - Subido a main (web 567f3a5). Contra la demo, `regresion-web` y `recorrido-web` dan 126 en verde y 1 omitida.
 - **L11 (2026-12-17):** a raíz de T1, el usuario pidió la opción 1 (carpeta permanente) y dejar S3 preparado. Feature `odd/tasks/almacen-archivos-s3.md`: comprobación del almacén al arrancar, S3 o R2 apagado por defecto y migración de disco a S3. Verificada, con RDD aprobada y subida a main (9526c8d).
+- **L12 (2026-12-17):** el usuario pide no depender de las respuestas: «has mirado en nue4stro servidor de pruebas si funcioan todo bien con playwringth= y la abteria de pruebas? hay que amplñiarla?».
+  - **Hueco detectado:** ninguna prueba detectaba la pérdida de fotos en un despliegue. Todas borran sus tickets al acabar, y en la demo no quedaba ninguno con foto.
+  - **Batería ampliada** (web, rama `test/bateria-ampliada`, 3853de8):
+    - `regresion/api/testigo-fotos.spec.ts`, con un ticket permanente «TESTIGO FOTOS (no borrar)» cuya foto tiene que verse siempre;
+    - en `recorrido/web/flujos.spec.ts`, «Ver foto» desde la lista con el backend real, el buscador de Usuarios con tilde y el orden de Facturas en los dos sentidos.
+  - **Contra la demo,** las 5 baterías dan 204 en verde y 5 omitidas.
+  - **Prueba del despliegue:**
+    - el push de dos commits de documentación provoca un redespliegue de Dokploy, con 502 entre los 12 y los 15 s; es inmediato porque el `Dockerfile` solo copia `pom.xml` y `src`, y la imagen sale de la caché;
+    - después, la foto del testigo se sigue viendo a los 35 s y otra vez a las 22:43.
+    - Conclusión: la demo conserva las fotos entre despliegues. Lo del cliente viene de su procedimiento manual con `docker rm` y la copia, no del código.
 
