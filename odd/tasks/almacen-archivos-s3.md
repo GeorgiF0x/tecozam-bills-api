@@ -112,4 +112,7 @@ Llevan verificador independiente y RDD.
   - **B1 cerrado:** el mensaje habla de «bucket, credenciales y endpoint (STORAGE_S3_*)» con bucket inexistente, con S3 caído y sin claves.
   - **B2 cerrado:** «STORAGE_TIPO vale «aws»: tiene que ser «disco» (por defecto) o «s3».»
   - El verificador borró su carpeta temporal y la BD `tecozam_verif_s3`.
+- **L8 (2026-12-17):** RDD de la rama, con consentimiento («Revisar este cambio»).
+  - review-7baf4346638e3c38, con las lentes de riesgo, resiliencia y fiabilidad, queda aprobada y reconocida.
+  - Aviso informativo, para más adelante: `MigracionAlmacenService.java:63` llama a `almacen.existe(...)` fuera del `try`, así que una ruta imposible de interpretar pararía la migración en vez de contarse como error.
 
