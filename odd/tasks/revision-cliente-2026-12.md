@@ -32,7 +32,7 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 
 | ID | Spec | Tipo | Estado | Ruta | Commit |
 |---|---|---|---|---|---|
-| T1 | S1 | probable despliegue | esperando datos de la oficina y de Diego | — | — |
+| T1 | S1 | probable despliegue | mensaje a Diego y a la oficina listo (`scratchpad/mensaje-diego-fotos.txt`); el backend ya avisa al arrancar si faltan fotos (`almacen-archivos-s3.md`) | — | api 11556d7 |
 | T2 | S2 | duda o datos | esperando la tarjeta y la búsqueda en Operaciones | — | — |
 | T3 | S3 | duda | respondida: es lo esperado | — | — |
 | T4 | S4 | duda | preguntar si pulsaron «Re-cotejar» y cuáles quedan | — | — |
@@ -83,4 +83,5 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
   - RED: 1 fallo, porque no había botón. GREEN: `revision-cliente.spec.ts` 4/4 y `regresion-web` 63/63 en local.
   - RDD review-35fc7ff9841f49ca, aprobada y reconocida. Su aviso: el `imagenUrl` antiguo se pinta sin token, igual que en el detalle actual.
   - Subido a main (web 567f3a5). Contra la demo, `regresion-web` y `recorrido-web` dan 126 en verde y 1 omitida.
+- **L11 (2026-12-17):** a raíz de T1, el usuario pidió la opción 1 (carpeta permanente) y dejar S3 preparado. Feature `odd/tasks/almacen-archivos-s3.md`: comprobación del almacén al arrancar, S3 o R2 apagado por defecto y migración de disco a S3. Verificada, con RDD aprobada y subida a main (9526c8d).
 
