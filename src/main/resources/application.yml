@@ -94,6 +94,19 @@ app:
     base-url: ${APP_WEB_BASE_URL:http://localhost:3000}
   storage:
     path: ${STORAGE_PATH:./uploads}
+    # disco (por defecto) o s3. Con s3, los archivos nuevos van al bucket y las rutas de
+    # disco que ya hay en la base de datos se siguen leyendo del disco.
+    tipo: ${STORAGE_TIPO:disco}
+    s3:
+      bucket: ${STORAGE_S3_BUCKET:}
+      region: ${STORAGE_S3_REGION:eu-south-2}
+      # Vacío para AWS; la URL del servicio para uno compatible (Cloudflare R2, MinIO...).
+      endpoint: ${STORAGE_S3_ENDPOINT:}
+      # Vacías: credenciales por defecto de AWS (AWS_ACCESS_KEY_ID..., rol del servidor).
+      access-key: ${STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${STORAGE_S3_SECRET_KEY:}
+      # true para MinIO y otros que no admiten el bucket en el nombre del host.
+      path-style: ${STORAGE_S3_PATH_STYLE:false}
   n8n:
     webhook-url: ${N8N_WEBHOOK_URL:https://n8n.z-innova.com/webhook/ocr-ticket}
   openai:

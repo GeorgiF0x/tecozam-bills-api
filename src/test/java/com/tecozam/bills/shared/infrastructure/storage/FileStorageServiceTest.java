@@ -7,9 +7,19 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.matches;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class FileStorageServiceTest {
 
@@ -60,5 +70,59 @@ class FileStorageServiceTest {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> almacen.leer(ausente)).isInstanceOf(IOException.class);
         assertThat(almacen.existe(ausente)).isFalse();
+    }
+
+    // ─── S3 (odd/tasks/almacen-archivos-s3.md, S3) ───────────────────────────
+
+    private FileStorageService conS3(Path tempDir, AlmacenS3 s3) {
+        FileStorageService almacen = service(tempDir);
+        ReflectionTestUtils.setField(almacen, "s3", s3);
+        return almacen;
+    }
+
+    @Test
+    @DisplayName("con S3 configurado, la foto nueva va a S3 con la misma estructura de carpetas y nada al disco")
+    void conS3_laFotoNuevaVaAS3(@TempDir Path tempDir) throws IOException {
+        AlmacenS3 s3 = mock(AlmacenS3.class);
+        when(s3.guardar(startsWith("tickets/"), any(), eq("image/jpeg"))).thenReturn("s3://b/tickets/2026/12/x.jpg");
+        MockMultipartFile foto = new MockMultipartFile("foto", "f.jpg", "image/jpeg", new byte[]{1});
+
+        String ruta = conS3(tempDir, s3).saveTicketFoto(foto, 7L, 0);
+
+        assertThat(ruta).isEqualTo("s3://b/tickets/2026/12/x.jpg");
+        verify(s3).guardar(matches("tickets/\\d{4}/\\d{2}/ticket_7_0_.+\\.jpg"), eq(new byte[]{1}), eq("image/jpeg"));
+        assertThat(Files.exists(tempDir.resolve("tickets"))).isFalse();
+    }
+
+    @Test
+    @DisplayName("con S3 configurado, las rutas de disco que ya hay en la BD se siguen leyendo del disco")
+    void conS3_lasRutasDeDiscoSeLeenDelDisco(@TempDir Path tempDir) throws IOException {
+        AlmacenS3 s3 = mock(AlmacenS3.class);
+        Path antigua = Files.writeString(tempDir.resolve("antigua.jpg"), "x");
+        when(s3.leer("s3://b/tickets/nueva.jpg")).thenReturn(new byte[]{9});
+        FileStorageService almacen = conS3(tempDir, s3);
+
+        assertThat(almacen.leer(antigua.toString())).containsExactly('x');
+        assertThat(almacen.leer("s3://b/tickets/nueva.jpg")).containsExactly(9);
+    }
+
+    @Test
+    @DisplayName("una ruta s3:// sin S3 configurado da IOException que dice que falta configurarlo")
+    void rutaS3SinS3Configurado_ioException(@TempDir Path tempDir) {
+        assertThatThrownBy(() -> service(tempDir).leer("s3://b/tickets/x.jpg"))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("STORAGE_TIPO=s3");
+    }
+
+    @Test
+    @DisplayName("con S3 configurado, la factura nueva va a S3 bajo facturas/proveedor/año/mes")
+    void conS3_laFacturaVaAS3(@TempDir Path tempDir) throws IOException {
+        AlmacenS3 s3 = mock(AlmacenS3.class);
+        when(s3.guardar(anyString(), any(), any())).thenReturn("s3://b/f.pdf");
+        MockMultipartFile pdf = new MockMultipartFile("facturaPdf", "factura.pdf", "application/pdf", "c".getBytes());
+
+        conS3(tempDir, s3).saveFactura(pdf, "REPSOL", "FA-001");
+
+        verify(s3).guardar(matches("facturas/repsol/\\d{4}/\\d{2}/.+_FA_001\\.pdf"), any(), eq("application/pdf"));
     }
 }

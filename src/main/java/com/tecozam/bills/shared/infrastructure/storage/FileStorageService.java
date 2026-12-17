@@ -1,6 +1,7 @@
 package com.tecozam.bills.shared.infrastructure.storage;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -12,6 +13,12 @@ import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Almacen de las fotos de los tickets y los PDF de las facturas. Por defecto, el disco
+ * ({@code app.storage.path}); con {@code app.storage.tipo=s3}, los archivos nuevos van a
+ * {@link AlmacenS3}. Lee y borra segun la ruta guardada en la base de datos, asi que las
+ * rutas de disco y las {@code s3://} conviven.
+ */
 @Service
 @Slf4j
 public class FileStorageService {
@@ -19,21 +26,18 @@ public class FileStorageService {
     @Value("${app.storage.path:./storage}")
     private String storagePath;
 
+    /** Solo existe con app.storage.tipo=s3. */
+    @Autowired(required = false)
+    private AlmacenS3 s3;
+
     public String saveFactura(MultipartFile file, String proveedor, String numFactura) throws IOException {
         LocalDate now = LocalDate.now();
-        Path dir = Paths.get(storagePath, "facturas",
-                proveedor.toLowerCase(),
-                String.valueOf(now.getYear()),
-                String.format("%02d", now.getMonthValue()));
-        Files.createDirectories(dir);
         // Desde que la factura admite Excel ademas de PDF, la extension ya no
         // puede ser fija: el archivo guardado debe coincidir con su contenido real.
         String extension = extensionFromFilename(file.getOriginalFilename());
         String filename = UUID.randomUUID() + "_" + numFactura.replaceAll("[^a-zA-Z0-9]", "_") + extension;
-        Path target = dir.resolve(filename);
-        file.transferTo(target);
-        log.info("Factura guardada: {}", target);
-        return target.toString();
+        return guardar(file, filename, "Factura guardada: {}", "facturas", proveedor.toLowerCase(),
+                String.valueOf(now.getYear()), String.format("%02d", now.getMonthValue()));
     }
 
     private String extensionFromFilename(String nombreOriginal) {
@@ -50,14 +54,23 @@ public class FileStorageService {
      */
     public String saveTicketFoto(MultipartFile file, Long ticketId, int indice) throws IOException {
         LocalDate now = LocalDate.now();
-        Path dir = Paths.get(storagePath, "tickets",
-                String.valueOf(now.getYear()),
-                String.format("%02d", now.getMonthValue()));
-        Files.createDirectories(dir);
         String filename = "ticket_" + ticketId + "_" + indice + "_" + UUID.randomUUID() + extensionFromMime(file.getContentType());
+        return guardar(file, filename, "Foto de ticket guardada: {}", "tickets",
+                String.valueOf(now.getYear()), String.format("%02d", now.getMonthValue()));
+    }
+
+    /** En S3, la clave reproduce las carpetas del disco: tickets/2026/12/..., facturas/repsol/2026/12/... */
+    private String guardar(MultipartFile file, String filename, String mensaje, String... carpetas) throws IOException {
+        if (s3 != null) {
+            String ruta = s3.guardar(String.join("/", carpetas) + "/" + filename, file.getBytes(), file.getContentType());
+            log.info(mensaje, ruta);
+            return ruta;
+        }
+        Path dir = Paths.get(storagePath, carpetas);
+        Files.createDirectories(dir);
         Path target = dir.resolve(filename);
         file.transferTo(target);
-        log.info("Foto de ticket guardada: {}", target);
+        log.info(mensaje, target);
         return target.toString();
     }
 
@@ -71,38 +84,51 @@ public class FileStorageService {
     }
 
     /**
-     * Crea la carpeta del almacen si falta y prueba a escribir y borrar un archivo.
-     * Devuelve la ruta absoluta; lanza IOException si no se puede escribir.
+     * Prueba a escribir y borrar un archivo en el almacen (en disco, crea la carpeta si
+     * falta). Devuelve donde ha escrito; lanza IOException si no se puede.
      */
-    public Path comprobarEscritura() throws IOException {
+    public String comprobarEscritura() throws IOException {
+        if (s3 != null) return s3.comprobar();
         Path dir = Paths.get(storagePath).toAbsolutePath().normalize();
         Files.createDirectories(dir);
         Files.delete(Files.createTempFile(dir, ".comprobacion-", ".tmp"));
-        return dir;
+        return dir.toString();
     }
 
     /** Los bytes del archivo que apunta la base de datos; IOException si no esta en el almacen. */
     public byte[] leer(String ruta) throws IOException {
+        if (esS3(ruta)) return s3Para(ruta).leer(ruta);
         return Files.readAllBytes(Paths.get(ruta));
     }
 
-    /** La ruta del almacen tal como esta configurada, para los mensajes del log. */
+    /** Donde guarda el almacen, para los mensajes del log. */
     public String rutaConfigurada() {
-        return Paths.get(storagePath).toAbsolutePath().normalize().toString();
+        return s3 != null ? s3.descripcion() : Paths.get(storagePath).toAbsolutePath().normalize().toString();
+    }
+
+    /** Si la ruta es de S3 ({@code s3://bucket/clave}) y no del disco. */
+    public static boolean esS3(String ruta) {
+        return AlmacenS3.esRuta(ruta);
     }
 
     /** Si el archivo que apunta la base de datos esta en el almacen. */
     public boolean existe(String ruta) {
-        return ruta != null && !ruta.isBlank() && Files.isRegularFile(Paths.get(ruta));
+        if (ruta == null || ruta.isBlank()) return false;
+        if (esS3(ruta)) return s3 != null && s3.existe(ruta);
+        return Files.isRegularFile(Paths.get(ruta));
     }
 
     /**
-     * Borra el PDF de una factura del disco (NEW-09). Es best-effort: si el path
-     * no existe o no se puede borrar, se loggea como warn pero NO se lanza
-     * excepción — la fuente de verdad es la BD.
+     * Borra el PDF de una factura (NEW-09). Es best-effort: si no existe o no se puede
+     * borrar, se loggea como warn pero NO se lanza excepción — la fuente de verdad es la BD.
      */
     public void borrarFactura(String ruta) {
         if (ruta == null || ruta.isBlank()) return;
+        if (esS3(ruta)) {
+            if (s3 != null) s3.borrar(ruta);
+            else log.warn("PDF de factura en S3 sin almacén S3 configurado, no se borra: {}", ruta);
+            return;
+        }
         try {
             Path path = Paths.get(ruta);
             boolean borrado = Files.deleteIfExists(path);
@@ -114,5 +140,12 @@ public class FileStorageService {
         } catch (IOException e) {
             log.warn("Error al borrar PDF '{}': {}", ruta, e.getMessage());
         }
+    }
+
+    private AlmacenS3 s3Para(String ruta) throws IOException {
+        if (s3 == null) {
+            throw new IOException("La ruta " + ruta + " está en S3, pero el almacén S3 no está configurado (STORAGE_TIPO=s3).");
+        }
+        return s3;
     }
 }

@@ -45,13 +45,18 @@ public class ComprobacionAlmacen {
         }
         try {
             List<String> rutas = jdbc.queryForList(RUTAS_EN_BD, String.class);
-            long faltan = rutas.stream().filter(r -> !fileStorageService.existe(r)).count();
+            // Las de S3 no se miran una a una: serían miles de peticiones al arrancar.
+            List<String> enDisco = rutas.stream().filter(r -> !FileStorageService.esS3(r)).toList();
+            if (enDisco.size() < rutas.size()) {
+                log.info("Almacén de archivos: {} archivos están en S3", rutas.size() - enDisco.size());
+            }
+            long faltan = enDisco.stream().filter(r -> !fileStorageService.existe(r)).count();
             if (faltan == 0) {
-                log.info("Almacén de archivos: están los {} archivos que apunta la base de datos", rutas.size());
+                log.info("Almacén de archivos: están los {} archivos de disco que apunta la base de datos", enDisco.size());
             } else {
-                log.error("Almacén de archivos: faltan {} de {} archivos que apunta la base de datos (fotos de tickets "
-                        + "y PDF de facturas). Si acabáis de actualizar, revisad que la copia de /app/uploads se haya "
-                        + "devuelto al contenedor.", faltan, rutas.size());
+                log.error("Almacén de archivos: faltan {} de {} archivos de disco que apunta la base de datos (fotos de "
+                        + "tickets y PDF de facturas). Si acabáis de actualizar, revisad que la copia de /app/uploads se "
+                        + "haya devuelto al contenedor.", faltan, enDisco.size());
             }
         } catch (DataAccessException e) {
             log.warn("No se pudo comprobar si faltan archivos en el almacén: {}", e.getMessage());

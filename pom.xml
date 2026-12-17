@@ -25,6 +25,7 @@
         <springdoc.version>2.9.1</springdoc.version>
         <pdfbox.version>3.0.4</pdfbox.version>
         <testcontainers.version>1.20.4</testcontainers.version>
+        <awssdk.version>2.39.2</awssdk.version>
     </properties>
 
     <dependencies>
@@ -153,6 +154,19 @@
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
+        </dependency>
+        <!-- Almacén S3 opcional (app.storage.tipo=s3): AWS S3 o compatible (R2, MinIO).
+             Solo el cliente síncrono: sin netty, que es del cliente asíncrono. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>${awssdk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
