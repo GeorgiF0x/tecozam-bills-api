@@ -9,10 +9,13 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -64,12 +67,22 @@ public class AlmacenS3 {
         AwsCredentialsProvider credenciales = accessKey == null || accessKey.isBlank()
                 ? DefaultCredentialsProvider.builder().build()
                 : StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey.trim(), secretKey));
+        boolean compatible = endpoint != null && !endpoint.isBlank();
         var builder = S3Client.builder()
-                .region(Region.of(region))
+                // STORAGE_S3_REGION= vacia no debe tumbar el arranque; R2 usa «auto».
+                .region(Region.of(region == null || region.isBlank() ? "eu-south-2" : region.trim()))
                 .credentialsProvider(credenciales)
-                .forcePathStyle(pathStyle);
-        if (endpoint != null && !endpoint.isBlank()) {
-            builder.endpointOverride(URI.create(endpoint.trim()));
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(pathStyle)
+                        // Cloudflare R2 rechaza la subida por trozos firmados (error de firma): su guia
+                        // para el SDK Java v2 pide desactivarla. AWS no la necesita desactivada.
+                        .chunkedEncodingEnabled(!compatible)
+                        .build());
+        if (compatible) {
+            builder.endpointOverride(URI.create(endpoint.trim()))
+                    // Las sumas de control nuevas por defecto (SDK >= 2.30) no las admiten todos los compatibles.
+                    .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+                    .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED);
         }
         return builder.build();
     }
@@ -96,6 +109,8 @@ public class AlmacenS3 {
         } catch (NoSuchKeyException e) {
             throw new NoSuchFileException(ruta);
         } catch (SdkException e) {
+            // Permisos, bucket o red: la web lo ve como foto no encontrada, asi que se deja rastro.
+            log.warn("No se pudo leer {} de S3: {}", ruta, e.getMessage());
             throw new IOException("No se pudo leer " + ruta + ": " + e.getMessage(), e);
         }
     }

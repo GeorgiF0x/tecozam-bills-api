@@ -77,6 +77,44 @@ class AlmacenS3Test {
         assertThat(peticion.getValue().key()).isEqualTo("facturas/repsol/2026/12/f.pdf");
     }
 
+    // ─── Configuracion (verificador B2 y R2) ─────────────────────────────────
+
+    private final org.springframework.boot.test.context.runner.ApplicationContextRunner contexto =
+            new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                    .withUserConfiguration(FileStorageService.class, AlmacenS3.class);
+
+    @Test
+    void tipoDesconocido_noArrancaYDiceLosValoresValidos() {
+        contexto.withPropertyValues("app.storage.tipo=aws", "app.storage.s3.bucket=b").run(ctx -> {
+            assertThat(ctx).hasFailed();
+            assertThat(ctx.getStartupFailure()).rootCause()
+                    .hasMessageContaining("STORAGE_TIPO")
+                    .hasMessageContaining("disco")
+                    .hasMessageContaining("s3");
+        });
+    }
+
+    @Test
+    void tipoVacioODisco_vaADiscoSinS3() {
+        contexto.run(ctx -> assertThat(ctx).hasNotFailed().doesNotHaveBean(AlmacenS3.class));
+        contexto.withPropertyValues("app.storage.tipo=disco").run(ctx ->
+                assertThat(ctx).hasNotFailed().doesNotHaveBean(AlmacenS3.class));
+    }
+
+    @Test
+    void tipoS3EnMayusculas_activaS3() {
+        contexto.withPropertyValues("app.storage.tipo=S3", "app.storage.s3.bucket=b",
+                        "app.storage.s3.endpoint=http://localhost:9", "app.storage.s3.access-key=a", "app.storage.s3.secret-key=b")
+                .run(ctx -> assertThat(ctx).hasNotFailed().hasSingleBean(AlmacenS3.class));
+    }
+
+    @Test
+    void regionVacia_usaLaDePorDefectoEnVezDeNoArrancar() {
+        contexto.withPropertyValues("app.storage.tipo=s3", "app.storage.s3.bucket=b", "app.storage.s3.region=",
+                        "app.storage.s3.endpoint=http://localhost:9", "app.storage.s3.access-key=a", "app.storage.s3.secret-key=b")
+                .run(ctx -> assertThat(ctx).hasNotFailed().hasSingleBean(AlmacenS3.class));
+    }
+
     @Test
     void sinBucket_noArrancaYDiceQueVariableFalta() {
         assertThatThrownBy(() -> new AlmacenS3(cliente, " "))

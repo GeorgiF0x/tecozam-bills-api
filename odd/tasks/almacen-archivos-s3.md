@@ -85,4 +85,27 @@ Llevan verificador independiente y RDD.
     - Repetida: 0 movidas y 14 ya en S3. La foto migrada devuelve 200 desde S3, y los archivos del disco siguen.
   - **T6:** `docs/almacen-archivos.md` (activar S3, permisos del bucket, mensajes del log y migración con curl).
   - **Suite completa:** 794, sin fallos y con 3 omitidos (el IT de S3).
+- **L6 (2026-12-17):** el verificador independiente (T4 y T5) da S2 con disco, S3 y S4 como CUMPLE. Encuentra dos bloqueantes:
+  - B1: con S3, el error de escritura decía «revisad el volumen montado en /app/uploads»;
+  - B2: un `STORAGE_TIPO` desconocido (por ejemplo `aws`) pasaba a disco sin avisar.
+
+  El usuario pregunta por R2 («lo suyo es montarlo en R2 no?»). La guía de Cloudflare para el SDK Java v2 (developers.cloudflare.com/r2/examples/aws/aws-sdk-java) pide región `auto`, path-style y `chunkedEncodingEnabled(false)`, porque si no falla la firma. Los buckets con jurisdicción `eu` usan el endpoint `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com` (developers.cloudflare.com/r2/reference/data-location). Precio en developers.cloudflare.com/r2/pricing.
+
+  Corrección en una sola tanda:
+  - **B1:** el mensaje depende de `s3Activo()` (bucket, credenciales y endpoint STORAGE_S3_*).
+  - **B2:** `FileStorageService.validarTipo` (`@PostConstruct`) solo admite vacío, `disco` o `s3`, sin distinguir mayúsculas.
+  - **R2:**
+    - `S3Configuration` con `pathStyleAccessEnabled`;
+    - `chunkedEncodingEnabled(false)` y sumas de control `WHEN_REQUIRED` cuando hay endpoint compatible;
+    - con la región vacía se usa la de por defecto.
+  - **Avisos del verificador:**
+    - migración: un `UPDATE` con 0 filas cuenta como error («la ruta cambió»), no como movida;
+    - migración: para tras 10 fallos seguidos (`detenida`);
+    - `AlmacenS3.leer` deja un WARN ante errores que no son «no existe»;
+    - `ComprobacionAlmacen` captura cualquier `RuntimeException`;
+    - documentación: `s3:ListBucket` y sección de R2.
+  - **Sin cambios:** `simular=0/no/off` (es la conversión de Spring y la acción es explícita) y las colisiones en `migrados/` (los nombres llevan UUID).
+  - **Tests:** RED, no compilaba (`detenida`); B1 y B2 ya los habían demostrado las sondas del verificador. GREEN: ComprobacionAlmacenTest 6/6, AlmacenS3Test 10/10, MigracionAlmacenServiceTest 7/7, FileStorageServiceTest 10/10 y AlmacenS3ServidorIT 3/3 contra S3Mock con los ajustes de R2.
+  - **Suite completa:** 802, sin fallos y con 3 omitidos.
+  - **Pendiente:** no se ha probado contra R2 de verdad, por falta de cuenta.
 

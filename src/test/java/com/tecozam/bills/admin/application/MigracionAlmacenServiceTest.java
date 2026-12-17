@@ -43,6 +43,38 @@ class MigracionAlmacenServiceTest {
         when(almacen.existe(FOTO)).thenReturn(true);
         when(almacen.existe(FOTO_PERDIDA)).thenReturn(false);
         when(almacen.existe(PDF)).thenReturn(true);
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(1);
+    }
+
+    @Test
+    void rutaCambiadaPorOtroDuranteLaMigracion_noCuentaComoMovida() throws Exception {
+        // Verificador: el UPDATE condicionado no pisaba, pero se contaba como movida.
+        when(almacen.copiarAS3(FOTO)).thenReturn("s3://b/tickets/2026/10/ticket_1_0.jpg");
+        when(almacen.copiarAS3(PDF)).thenReturn("s3://b/f.pdf");
+        when(jdbc.update(contains("ticket_lineas"), any(Object[].class))).thenReturn(0);
+
+        var r = migracion.migrarAS3(false);
+
+        assertThat(r.fotos()).isZero();
+        assertThat(r.errores()).isEqualTo(1);
+        assertThat(r.ejemplosDeErrores()).singleElement().asString().contains("ticket_lineas 1").contains("cambió");
+        assertThat(r.facturas()).isEqualTo(1);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void siS3DejaDeResponder_seParaTrasDiezFallosSeguidos() throws Exception {
+        List<Fila> muchas = java.util.stream.LongStream.rangeClosed(1, 12)
+                .mapToObj(i -> new Fila(i, "./uploads/tickets/2026/10/t_" + i + ".jpg")).toList();
+        when(jdbc.query(contains("FROM ticket_lineas"), any(RowMapper.class))).thenReturn(muchas);
+        when(almacen.existe(anyString())).thenReturn(true);
+        when(almacen.copiarAS3(anyString())).thenThrow(new IOException("Connection refused"));
+
+        var r = migracion.migrarAS3(false);
+
+        assertThat(r.detenida()).isTrue();
+        assertThat(r.errores()).isEqualTo(10);
+        verify(almacen, org.mockito.Mockito.times(10)).copiarAS3(anyString());
     }
 
     @Test

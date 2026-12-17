@@ -1,5 +1,6 @@
 package com.tecozam.bills.shared.infrastructure.storage;
 
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,9 +27,21 @@ public class FileStorageService {
     @Value("${app.storage.path:./storage}")
     private String storagePath;
 
+    @Value("${app.storage.tipo:disco}")
+    private String tipo;
+
     /** Solo existe con app.storage.tipo=s3. */
     @Autowired(required = false)
     private AlmacenS3 s3;
+
+    /** Un STORAGE_TIPO mal escrito («aws», «minio») no puede acabar en disco sin que nadie lo note. */
+    @PostConstruct
+    void validarTipo() {
+        String t = tipo == null ? "" : tipo.trim();
+        if (!t.isEmpty() && !t.equalsIgnoreCase("disco") && !t.equalsIgnoreCase("s3")) {
+            throw new IllegalStateException("STORAGE_TIPO vale «" + tipo + "»: tiene que ser «disco» (por defecto) o «s3».");
+        }
+    }
 
     public String saveFactura(MultipartFile file, String proveedor, String numFactura) throws IOException {
         LocalDate now = LocalDate.now();

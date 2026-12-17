@@ -97,6 +97,29 @@ class ComprobacionAlmacenTest {
     }
 
     @Test
+    void conS3QueNoResponde_elErrorHablaDelBucketYNoDelVolumen() throws Exception {
+        // Verificador (B1): con S3 decia «revisad el volumen montado en /app/uploads».
+        AlmacenS3 s3 = mock(AlmacenS3.class);
+        when(s3.comprobar()).thenThrow(new java.io.IOException("The specified bucket does not exist"));
+        when(s3.descripcion()).thenReturn("s3://no-existe");
+        ReflectionTestUtils.setField(fileStorageService, "s3", s3);
+
+        comprobacion(almacen, List.of()).comprobar();
+
+        assertThat(mensajes("ERROR")).singleElement().asString()
+                .contains("s3://no-existe")
+                .contains("STORAGE_S3_")
+                .doesNotContain("/app/uploads");
+    }
+
+    @Test
+    void unaRutaRaraEnLaBd_noRompeElArranque() {
+        comprobacion(almacen, List.of("ruta\u0000con-nulo")).comprobar();
+
+        assertThat(mensajes("WARN")).anySatisfy(m -> assertThat(m).contains("No se pudo comprobar"));
+    }
+
+    @Test
     void sinBaseDeDatos_noRompeElArranque() {
         ReflectionTestUtils.setField(fileStorageService, "storagePath", almacen.toString());
         when(jdbc.queryForList(anyString(), eq(String.class))).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("sin conexion"));

@@ -47,7 +47,7 @@ Variables de entorno (en el `.env` del backend):
 
 | Variable | Valor |
 |---|---|
-| `STORAGE_TIPO` | `s3` |
+| `STORAGE_TIPO` | `s3`. Solo admite `disco` (o vacío) y `s3`: con otro valor el backend no arranca y lo dice. |
 | `STORAGE_S3_BUCKET` | Nombre del bucket, que ya tiene que existir. Obligatoria: sin ella el backend no arranca y lo dice. |
 | `STORAGE_S3_REGION` | Por defecto `eu-south-2` (Madrid). |
 | `STORAGE_S3_ACCESS_KEY` y `STORAGE_S3_SECRET_KEY` | Claves de un usuario con acceso solo a ese bucket. Si se dejan vacías, se usan las credenciales por defecto de AWS (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` o el rol del servidor). |
@@ -56,12 +56,34 @@ Variables de entorno (en el `.env` del backend):
 
 Recomendaciones para el bucket:
 - **Privado:** sin acceso público. Las fotos llevan matrículas y datos de trabajadores, y la web las pide siempre a través del backend.
-- **Permisos mínimos del usuario:** `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `arn:aws:s3:::<bucket>/*`.
+- **Permisos mínimos del usuario:**
+  - `s3:PutObject`, `s3:GetObject` y `s3:DeleteObject` sobre `arn:aws:s3:::<bucket>/*`;
+  - `s3:ListBucket` sobre `arn:aws:s3:::<bucket>`. Sin este último, S3 responde «acceso denegado» en vez de «no existe» cuando falta un archivo.
 - **Cifrado en reposo:** el que trae el bucket por defecto (SSE-S3) es suficiente.
 
 Tras reiniciar, el log debe decir `Almacén de archivos: se puede escribir en s3://<bucket>`.
 
 Azure Blob Storage no es compatible con S3 y no está soportado.
+
+### Con Cloudflare R2
+
+R2 es compatible con S3 y no cobra por descargar archivos. Pasos:
+
+1. **Crear el bucket con jurisdicción europea.** En el panel: R2, crear bucket, Location, «Specify jurisdiction» y elegir `eu`. Así los archivos se quedan en la UE, que importa porque las fotos llevan datos personales. La jurisdicción no se puede cambiar después.
+2. **Crear un token de API de R2** con permiso «Object Read & Write» limitado a ese bucket. El panel da un Access Key ID y un Secret Access Key.
+3. **Configurar el `.env`:**
+
+```
+STORAGE_TIPO=s3
+STORAGE_S3_BUCKET=<bucket>
+STORAGE_S3_REGION=auto
+STORAGE_S3_ENDPOINT=https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com
+STORAGE_S3_ACCESS_KEY=<Access Key ID>
+STORAGE_S3_SECRET_KEY=<Secret Access Key>
+STORAGE_S3_PATH_STYLE=true
+```
+
+El `.eu.` del endpoint es obligatorio para un bucket con jurisdicción europea. Con un endpoint de servicio compatible, el backend aplica él solo lo que pide la guía de R2 para el SDK de Java: sin subida por trozos firmados y con sumas de control solo cuando hacen falta.
 
 ## Pasar a S3 lo que ya está en disco
 
@@ -85,7 +107,8 @@ curl -X POST "https://<backend>/api/admin/almacen/migrar-a-s3?simular=false" -H 
 - **Qué hace:** sube cada archivo y cambia su ruta en la base de datos, solo si nadie la ha cambiado entretanto. Las líneas de un ticket que comparten foto la suben una sola vez.
 - **Qué no hace:** no borra nada del disco.
 - **Repetirla es seguro:** salta lo que ya está en S3.
-- **Errores:** si falla un archivo, se cuenta como error y se sigue con los demás.
+- **Errores:** si falla un archivo, se cuenta como error y se sigue con los demás. Tras 10 fallos seguidos (S3 caído, credenciales mal), se para y responde `detenida: true`. Se arregla la causa y se repite.
+- **Si otro cambia una ruta mientras tanto:** no se pisa, y se cuenta como error.
 - **Lo que falta en el disco:** se queda como está y no se puede recuperar desde aquí.
 
 Después de migrar, no se debe volver a `STORAGE_TIPO=disco`. Las rutas `s3://` solo se leen con el almacén S3 configurado.

@@ -25,14 +25,17 @@ import java.util.Map;
 public class MigracionAlmacenService {
 
     private static final int EJEMPLOS = 20;
+    /** Con S3 caido cada archivo reintenta varias veces: tras tantos fallos seguidos se para. */
+    private static final int FALLOS_SEGUIDOS_PARA_PARAR = 10;
 
     private final FileStorageService almacen;
     private final JdbcTemplate jdbc;
 
     record Fila(long id, String ruta) {}
 
+    /** {@code detenida}: se paro tras {@value #FALLOS_SEGUIDOS_PARA_PARAR} fallos seguidos; se puede repetir. */
     public record Resultado(boolean simulado, int fotos, int facturas, int yaEnS3, int faltan, int errores,
-                            List<String> ejemplosQueFaltan, List<String> ejemplosDeErrores) {}
+                            boolean detenida, List<String> ejemplosQueFaltan, List<String> ejemplosDeErrores) {}
 
     public Resultado migrarAS3(boolean simular) {
         if (!almacen.s3Activo()) {
@@ -42,10 +45,10 @@ public class MigracionAlmacenService {
         Recuento r = new Recuento();
         int fotos = migrarTabla("ticket_lineas", "foto_url", simular, r);
         int facturas = migrarTabla("facturas", "ruta_pdf", simular, r);
-        log.info("Migración a S3{}: {} fotos y {} facturas{}, {} ya en S3, {} faltan en el disco, {} errores",
+        log.info("Migración a S3{}: {} fotos y {} facturas{}, {} ya en S3, {} faltan en el disco, {} errores{}",
                 simular ? " (simulada)" : "", fotos, facturas, simular ? " por mover" : " movidas", r.yaEnS3, r.faltan,
-                r.errores);
-        return new Resultado(simular, fotos, facturas, r.yaEnS3, r.faltan, r.errores, r.queFaltan, r.deErrores);
+                r.errores, r.detenida ? "; detenida tras " + FALLOS_SEGUIDOS_PARA_PARAR + " fallos seguidos" : "");
+        return new Resultado(simular, fotos, facturas, r.yaEnS3, r.faltan, r.errores, r.detenida, r.queFaltan, r.deErrores);
     }
 
     /** Tabla y columna son constantes de esta clase, no vienen de fuera. */
@@ -54,6 +57,7 @@ public class MigracionAlmacenService {
                 (rs, i) -> new Fila(rs.getLong(1), rs.getString(2)));
         int movidas = 0;
         for (Fila f : filas) {
+            if (r.detenida) break;
             if (FileStorageService.esS3(f.ruta())) {
                 r.yaEnS3++;
             } else if (!almacen.existe(f.ruta())) {
@@ -66,13 +70,21 @@ public class MigracionAlmacenService {
                     // Las lineas de un ticket de varias fotos pueden compartir archivo: se sube una vez.
                     String nueva = r.subidas.containsKey(f.ruta()) ? r.subidas.get(f.ruta()) : almacen.copiarAS3(f.ruta());
                     r.subidas.put(f.ruta(), nueva);
-                    jdbc.update("UPDATE " + tabla + " SET " + columna + " = ? WHERE id = ? AND " + columna + " = ?",
-                            nueva, f.id(), f.ruta());
-                    movidas++;
+                    r.fallosSeguidos = 0;
+                    int cambiadas = jdbc.update("UPDATE " + tabla + " SET " + columna + " = ? WHERE id = ? AND "
+                            + columna + " = ?", nueva, f.id(), f.ruta());
+                    if (cambiadas == 1) {
+                        movidas++;
+                    } else {
+                        // Alguien cambio o borro la fila mientras tanto: no se pisa, y el objeto subido queda sin usar.
+                        r.errores++;
+                        anotar(r.deErrores, tabla + " " + f.id() + ": la ruta cambió durante la migración, no se ha tocado");
+                    }
                 } catch (Exception e) {
                     r.errores++;
                     anotar(r.deErrores, tabla + " " + f.id() + ": " + e.getMessage());
                     log.warn("No se pudo pasar a S3 {} {} ({}): {}", tabla, f.id(), f.ruta(), e.getMessage());
+                    r.detenida = ++r.fallosSeguidos >= FALLOS_SEGUIDOS_PARA_PARAR;
                 }
             }
         }
@@ -87,6 +99,8 @@ public class MigracionAlmacenService {
         int yaEnS3;
         int faltan;
         int errores;
+        int fallosSeguidos;
+        boolean detenida;
         final List<String> queFaltan = new ArrayList<>();
         final List<String> deErrores = new ArrayList<>();
         final Map<String, String> subidas = new HashMap<>();
