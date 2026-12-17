@@ -115,6 +115,31 @@ class FileStorageServiceTest {
     }
 
     @Test
+    @DisplayName("copiarAS3 sube un archivo del disco con la clave relativa al almacén y su tipo, y no lo borra del disco")
+    void copiarAS3_claveRelativaYTipo(@TempDir Path tempDir) throws IOException {
+        AlmacenS3 s3 = mock(AlmacenS3.class);
+        Path foto = Files.createDirectories(tempDir.resolve("tickets/2026/10")).resolve("ticket_1_0.png");
+        Files.write(foto, new byte[]{7});
+        when(s3.guardar("tickets/2026/10/ticket_1_0.png", new byte[]{7}, "image/png")).thenReturn("s3://b/tickets/2026/10/ticket_1_0.png");
+
+        assertThat(conS3(tempDir, s3).copiarAS3(foto.toString())).isEqualTo("s3://b/tickets/2026/10/ticket_1_0.png");
+        assertThat(Files.exists(foto)).isTrue();
+    }
+
+    @Test
+    @DisplayName("copiarAS3 de un archivo fuera del almacén lo deja bajo migrados/ con su nombre")
+    void copiarAS3_fueraDelAlmacen(@TempDir Path tempDir) throws IOException {
+        AlmacenS3 s3 = mock(AlmacenS3.class);
+        Path fuera = Files.writeString(Files.createTempFile("factura-", ".pdf"), "%PDF");
+        try {
+            conS3(tempDir.resolve("uploads"), s3).copiarAS3(fuera.toString());
+            verify(s3).guardar(eq("migrados/" + fuera.getFileName()), any(), eq("application/pdf"));
+        } finally {
+            Files.deleteIfExists(fuera);
+        }
+    }
+
+    @Test
     @DisplayName("con S3 configurado, la factura nueva va a S3 bajo facturas/proveedor/año/mes")
     void conS3_laFacturaVaAS3(@TempDir Path tempDir) throws IOException {
         AlmacenS3 s3 = mock(AlmacenS3.class);

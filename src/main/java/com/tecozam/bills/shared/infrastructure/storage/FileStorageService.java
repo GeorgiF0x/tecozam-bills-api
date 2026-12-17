@@ -142,6 +142,37 @@ public class FileStorageService {
         }
     }
 
+    /** Si los archivos nuevos van a S3 (app.storage.tipo=s3). */
+    public boolean s3Activo() {
+        return s3 != null;
+    }
+
+    /**
+     * Sube a S3 un archivo del disco y devuelve su ruta {@code s3://}; el del disco no se
+     * borra. La clave es la ruta relativa al almacén (tickets/2026/10/...), como los nuevos;
+     * si estaba fuera del almacén, va a migrados/ con su nombre, que ya lleva un UUID.
+     */
+    public String copiarAS3(String rutaDisco) throws IOException {
+        AlmacenS3 destino = s3Para(rutaDisco);
+        Path archivo = Paths.get(rutaDisco).toAbsolutePath().normalize();
+        Path raiz = Paths.get(storagePath).toAbsolutePath().normalize();
+        String clave = archivo.startsWith(raiz)
+                ? raiz.relativize(archivo).toString().replace('\\', '/')
+                : "migrados/" + archivo.getFileName();
+        return destino.guardar(clave, Files.readAllBytes(archivo), tipoDeContenido(clave));
+    }
+
+    private static String tipoDeContenido(String nombre) {
+        String n = nombre.toLowerCase();
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".pdf")) return "application/pdf";
+        if (n.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        if (n.endsWith(".xls")) return "application/vnd.ms-excel";
+        return "application/octet-stream";
+    }
+
     private AlmacenS3 s3Para(String ruta) throws IOException {
         if (s3 == null) {
             throw new IOException("La ruta " + ruta + " está en S3, pero el almacén S3 no está configurado (STORAGE_TIPO=s3).");
