@@ -27,6 +27,7 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 
 - **S9. Ver la foto desde la lista de tickets.** Usuario: «en la lista de tikets le ponemos un icono de imagen o ojo para que vean la foto del tiket , desde ahi ademas de dejarla en el modal del detalle?».
   - Un icono de imagen («Ver foto») en las acciones de cada fila con foto. Abre una ventana solo con las fotos, más grandes, y el detalle sigue igual.
+- **S10. Foto entera y números en formato español en el detalle.** Del recorrido en vivo con un ticket real (18/12): en el detalle la foto salía en un cuadrado de 160×160 recortado por el centro, los litros como «48.220 L» y el precio por litro redondeado («1,83 €» para 1,825). Usuario: «vale» a «¿Arreglo la foto del detalle de la web (que se vea entera y más grande) y el formato de los números?».
 
 ## Tasks
 
@@ -36,11 +37,12 @@ Ramas: una por tarea en el repo que toque (api, web o PWA). Tests: JUnit e IT co
 | T2 | S2 | duda o datos | esperando la tarjeta y la búsqueda en Operaciones | — | — |
 | T3 | S3 | duda | respondida: es lo esperado | — | — |
 | T4 | S4 | duda | preguntar si pulsaron «Re-cotejar» y cuáles quedan | — | — |
-| T5 | S5 | mejora | recibido; analizar y proponer | — | — |
+| T5 | S5 | mejora | analizado; propuesta «control de tarifa Cepsa» pendiente del visto bueno del usuario (ver L13) | — | — |
 | T6 | S6 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T7 | S7 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 8be37a5 |
 | T8 | S8 | mejora aprobada | en main y en la demo; al cliente, en la próxima actualización del backend | inline (api) | api 83a46d4 |
 | T9 | S9 | mejora pedida | en la demo; al cliente, con «Sync fork» de la web | inline (web) | web 567f3a5 |
+| T10 | S10 | mejora aprobada | hecha en local con el rediseño del detalle (L17), sin commit; regresión web 67/67 contra el código local | inline (web) | — |
 
 Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bueno del usuario) o datos (se arregla en su base de datos, no en el código).
 
@@ -94,4 +96,60 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
     - el push de dos commits de documentación provoca un redespliegue de Dokploy, con 502 entre los 12 y los 15 s; es inmediato porque el `Dockerfile` solo copia `pom.xml` y `src`, y la imagen sale de la caché;
     - después, la foto del testigo se sigue viendo a los 35 s y otra vez a las 22:43.
     - Conclusión: la demo conserva las fotos entre despliegues. Lo del cliente viene de su procedimiento manual con `docker rm` y la copia, no del código.
+- **L13 (2026-12-18):** T5 analizado. El usuario: «revisalo y haz la propuesta».
+  - **El CSV** (`Downloads/historico-tarifas-cepsa.csv`):
+    - 1925 filas y 217 periodos seguidos, sin huecos ni solapes, del 31/12/2025 al 16/12/2026 («Hasta nueva tarifa»);
+    - 9 productos; a Gasolina 95 óptima le faltan 27 periodos (julio y agosto).
+    - IVA del 10 % en los carburantes y el GLP del 22/03 al 30/06; Ecoblue siempre al 21 %. Las facturas usan los mismos tipos.
+    - 14 periodos (30/09–30/10) salen de `image.png`, no de un correo.
+    - 12 periodos duran de 4 a 6 días y pueden ocultar correos que faltan: «Hasta» parece ser el día anterior a la tarifa siguiente.
+  - **Cruce con facturas reales** (`CEPSA 2026/*.zip` → `Excel.xls`, de marzo a mayo de 2026; 1924 operaciones de gasóleo y AdBlue en España):
+    - 1837 (95,5 %) pagan exactamente la tarifa con IVA del día de su producto menos el «DESCUENTO CONTRACTUAL» (0,10–0,165 €/L según la estación); el «PRECIO LISTA» de Cepsa es la tarifa del CSV;
+    - 8 cuadran con la del día anterior;
+    - 79 no cuadran: 67 pagan más y 12 menos, con 207,20 € netos de más. 77 de ellas no llevan precio de lista: Cepsa aplicó el PVP del surtidor menos el descuento en lugar de la tarifa. Ejemplo: 15/04 07:17, E.S. BENAVENTE, Diésel Star, PVP 1,914, tarifa 1,869, pagado 1,779 €/L en lugar de 1,734.
+  - **Propuesta:** importar el CSV en la pantalla Tarifas (el modelo `Tarifa`/`TarifaPrecio` ya tiene desde, hasta, producto, sin IVA y con IVA) y avisar, al importar cada factura de Moeve, de las operaciones que no se cobraron a tarifa, con los euros de diferencia.
+  - **Preguntas para el departamento:** a qué producto de la tarifa corresponden «SIN PLOMO» y «GASOLEO»; si la tarifa vale en todas las estaciones o solo en algunas; y que confirmen los 14 periodos de la captura.
+
+- **L14 (2026-12-18):** el usuario: «puedes investigar a ver si repsol en algun lado tiene o explica como amnda sus tarifas?». No tenemos tarifas de Repsol, solo de Moeve.
+  - **Facturas reales de Solred** (`factura (1).pdf` A261211885 de noviembre, con 557 repostajes; `factura copy.pdf` A260737025 de julio, con 617):
+    - no hay tarifa del día: se cobra el PVP del surtidor con un descuento fijo en céntimos por litro;
+    - el más habitual es 14 c€/L (275 y 252 repostajes); también hay 5, 10, 12 y 20; el AdBlue suele llevar 20;
+    - van sin descuento 227 y 284 repostajes;
+    - la leyenda (1) es de control, no de precio: «A-Vol. carburante > 600l. T-Estación de Servicio con Telemat. C-2 op. carburante en < 2h. F- Fin semana o fiestas nacionales».
+  - **Web:**
+    - Solred no publica ninguna tarifa; los descuentos de cada cliente están en Mi Solred, en «Mi Oferta». Desde Mi Solred se descargan los movimientos y hay una API de pago.
+    - Fuentes secundarias (Asetra) hablan de dos modalidades: «precio surtidor», un descuento sobre el PVP solo en las estaciones de la agrupación, y «precio profesional», un precio diario de Solred.
+    - El 5 c€/L coincide con la campaña de 2026 («descuento directo de 5cts/litro … en factura»).
+    - Por las facturas, el cliente parece estar en «precio surtidor». Sin confirmar.
+- **L15 (2026-12-18):** el usuario: «sobre todo lo que me interesa esque el cotejo se haga bien , teniendo en cuenta los litros precio etc y no les salga error».
+  - **El cotejo no necesita las tarifas.** Ya compara el ticket con el «importe antes del descuento» (final + descuento, `Operacion.importeAntesDeDescuento`), además de con el final.
+  - **Comprobación en las facturas reales de Moeve:**
+    - en los `Excel.xls` de marzo a mayo, el final + el descuento es igual a PVP × litros (lo que marca el ticket, ±0,02 €) en 3211 de 3233 operaciones; las 22 restantes son sobre todo lavados y otras compras;
+    - el PDF que lee la app trae esos mismos importes (por ejemplo, IBI 05/04: 48,02 L, 92,63, -7,923, 84,71).
+  - **Por qué hace falta ese «antes del descuento»:** con el final solo, 2764 de 3233 operaciones (85 %) se alejan más del 5 % del ticket. Ya está resuelto desde la v1.0.23 y la v1.0.24.
+  - **Repsol funciona igual:** 75,20 + 6,71 = 81,91, que es lo que marca el surtidor.
+  - **Conclusión:** las tarifas solo servirían para controlar la facturación. Las incidencias que les quedan vienen de otras causas: operación que no existe, litros u hora. Para verlas hace falta la lista de tickets con incidencia y su tipo (S4) y los datos de los tres de octubre (S2).
+- **L16 (2026-12-18):** recorrido en vivo con un ticket real desde la App.
+  - **Ticket:** #20644, de Repsol (Cuesta del Bolón, 88,00 €), enviado por la operaria de prueba.
+  - **Lo que funciona:**
+    - la IA lee bien el ticket;
+    - la foto carga completa en la App, en «Ver foto» de la lista y en el detalle;
+    - el cotejo encuentra la operación real #58928 y marca «Tarjeta distinta» (3864 elegida, 2038 en el ticket).
+  - **Lo que se arregla (T10):**
+    - la foto del detalle, de `h-40 w-40 object-cover` a `h-80 w-auto max-w-full object-contain`;
+    - los litros, con `formatLiters` en tickets, operaciones, gastos y anomalías;
+    - el precio por litro, con 3 decimales.
+  - **Botones de la lista:** ya tenían `title` («Ver detalle», «Ver foto»…), que se ve al pasar el cursor. El usuario lo dio por bueno.
+  - **Las pruebas de regresión web van por defecto contra la demo** (`ADMIN_BASE_URL`). Para probar código local hay que pasar `ADMIN_BASE_URL=http://localhost:3000` con `next dev` arrancado.
+- **L17 (2026-12-18):** el usuario: «vamos a rediseñar el modal de detalle , ha quedado bastante mal con los añadidos». Eligió «Dos columnas (Recomendado)».
+  - **Columna izquierda:**
+    - arriba, el bloque de cotejo: el estado en palabras normales, el motivo de la incidencia, las observaciones del sistema y la operación de la factura con su resumen (cuando hay una sola línea), más el asignado y la resolución;
+    - las cifras: importe, litros y precio por litro;
+    - las líneas, si hay varias;
+    - los datos del ticket, sin repetir la estación, la fecha ni el estado;
+    - una línea final con el origen legible («App del operario», «Alta manual en la web») y la fecha de creación.
+  - **Columna derecha:** la foto entera, fija al bajar.
+  - **Sin foto,** el modal tiene una sola columna (`sm:max-w-xl`); **en el móvil,** se apila en este orden: estado, cifras, foto y datos.
+  - **Comprobado** con capturas de 4 casos (incidencia con foto, cotejado sin foto, varias líneas y móvil). Se corrigieron los huecos con varias líneas (`md:grid-rows-[auto_auto_1fr]`).
+  - **Pruebas:** la S10 comprueba el bloque de cotejo; `impeccable detect` no da hallazgos.
 
