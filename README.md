@@ -125,6 +125,16 @@ Reducir el tiempo de cotejo manual de facturas de horas/días a MINUTOS, y detec
 | **ESLint + Prettier** | Linting frontend |
 | **Checkstyle** | Calidad backend |
 
+#### Tests del backend
+
+`./mvnw test` usa la BD `tecozam_bills_test` del SQL Server local (contenedor `tecozam-mssql-dev`), que Flyway pone al día al arrancar. No toca la de desarrollo. Hay que crearla una vez:
+
+```sh
+MSYS_NO_PATHCONV=1 docker exec tecozam-mssql-dev /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DevTest_2026!' -C -Q "CREATE DATABASE tecozam_bills_test"
+```
+
+`./test-bd-cliente.sh` pasa la suite contra una BD que borra y crea de cero en cada uso.
+
 ---
 
 ## 3. Modelo de Datos (ERD)

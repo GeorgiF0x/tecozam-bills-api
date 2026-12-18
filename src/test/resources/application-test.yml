@@ -1,14 +1,17 @@
-# Test profile — apunta al MSSQL del docker compose local.
-# Flyway YA aplicado por el contenedor que sirve a las webs en dev.
-# Tests Spring Boot usan @Transactional para hacer rollback automático
-# y no contaminar la BD de desarrollo.
+# Test profile — MSSQL local (contenedor tecozam-mssql-dev) con su propia BD,
+# tecozam_bills_test, que construyen las migraciones Flyway como la del cliente.
+# No usa la de desarrollo (tecozam_bills): esa la genera Hibernate (Flyway
+# apagado en dev) y le faltan tablas y datos que solo crean las migraciones
+# (V33, el proveedor MOEVE_CEPSA de V3...), con lo que fallaban tests sin motivo.
+# Créala una vez: CREATE DATABASE tecozam_bills_test (ver README, «Tests del backend»).
+# Para pasarlo todo contra una BD recién creada: ./test-bd-cliente.sh
 spring:
   datasource:
-    url: jdbc:sqlserver://localhost:1433;databaseName=tecozam_bills;encrypt=true;trustServerCertificate=true
+    url: jdbc:sqlserver://localhost:1433;databaseName=tecozam_bills_test;encrypt=true;trustServerCertificate=true
     username: sa
     password: DevTest_2026!
   flyway:
-    enabled: false
+    enabled: true
   jpa:
     hibernate:
       ddl-auto: validate
