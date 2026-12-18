@@ -152,12 +152,12 @@ Tipos: bug, duda (se responde sin cambiar código), mejora (necesita el visto bu
   - **Sin foto,** el modal tiene una sola columna (`sm:max-w-xl`); **en el móvil,** se apila en este orden: estado, cifras, foto y datos.
   - **Comprobado** con capturas de 4 casos (incidencia con foto, cotejado sin foto, varias líneas y móvil). Se corrigieron los huecos con varias líneas (`md:grid-rows-[auto_auto_1fr]`).
   - **Pruebas:** la S10 comprueba el bloque de cotejo; `impeccable detect` no da hallazgos.
-- **L18 (2026-12-18):** el usuario: «si sube y haz las guias», para mandar la versión el 19/12 a primera hora.
+- **L18 (2026-12-18):** el usuario: «si sube y haz las guias», para mandar la versión el 18/12 a primera hora.
   - **v1.0.25 en main y en la demo:** api cef3029, web bad4280 y App d4f22a8 (`chore(release): version 1.0.25`). La demo muestra «Web 1.0.25 · Servidor 1.0.25» y «App 1.0.25 · Servidor 1.0.25».
   - **Desde la v1.0.24:** no hay migraciones. Las variables `STORAGE_S3_*` son opcionales (se sigue usando el disco). La App solo cambia el número.
   - **Guías:**
-    - `GUIAS/GUIA-ACTUALIZACION-2026-12-19.pdf` (TBM-2026-027, 5 páginas). El paso 5 devuelve también `uploads-backup-v1.0.24`, lo que cubre T1 sin un mensaje aparte. El paso 6 reinicia para que `ComprobacionAlmacen` cuente las fotos ya copiadas.
-    - `GUIAS/NOVEDADES-2026-12-19.pdf` (2 páginas).
+    - `GUIAS/GUIA-ACTUALIZACION-2026-12-18.pdf` (TBM-2026-027, 5 páginas). El paso 5 devuelve también `uploads-backup-v1.0.24`, lo que cubre T1 sin un mensaje aparte. El paso 6 reinicia para que `ComprobacionAlmacen` cuente las fotos ya copiadas.
+    - `GUIAS/NOVEDADES-2026-12-18.pdf` (2 páginas).
   - **Mensajes:** `MAILS/MAIL-ENTREGA-v1.0.25.txt` (correo a Diego y WhatsApp a la oficina). Sustituye a los del 17/12, que no se enviaron.
   - **Por revisar:** la sesión de la demo se cerró dos veces justo después de redesplegar el backend. Puede que la web cierre la sesión si la renovación del token falla durante el reinicio.
 
