@@ -73,12 +73,17 @@ public class TicketService {
     private final TicketLineaRepository ticketLineaRepository;
     private final ConfiguracionImportService configuracionImportService;
 
+    // Los más recientes primero: sin orden, SQL Server los devolvía del más antiguo al más reciente
+    private static final Comparator<Ticket> MAS_RECIENTES_PRIMERO = Comparator
+            .comparing(Ticket::getFechaHora, Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder()))
+            .thenComparing(Ticket::getId, Comparator.reverseOrder());
+
     @Transactional(readOnly = true)
     public List<TicketDTO> findAll(String estadoCotejo) {
         List<Ticket> tickets = estadoCotejo != null
                 ? ticketRepository.findByEstadoCotejo(estadoCotejo)
                 : ticketRepository.findAllActivos();
-        return tickets.stream().map(this::toDTO).toList();
+        return tickets.stream().sorted(MAS_RECIENTES_PRIMERO).map(this::toDTO).toList();
     }
 
     /**

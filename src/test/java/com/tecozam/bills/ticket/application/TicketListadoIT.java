@@ -67,4 +67,30 @@ class TicketListadoIT {
         });
         assertThat(consultas).as("consultas al listar tickets").isLessThanOrEqualTo(5);
     }
+
+    /** S5: «Que salgan primero los más recientes», con y sin filtro de estado. */
+    @Test
+    void listar_losMasRecientesPrimero() {
+        Trabajador trabajador = trabajadorRepository.save(Trabajador.builder()
+                .nombre("Orden").apellidos("V1026 Prueba").build());
+        LocalDateTime base = LocalDateTime.of(2034, 3, 1, 10, 0);
+        // Guardados en otro orden que el de sus fechas: el id no sirve para ordenar
+        Long viejo = guardar(trabajador, base);
+        Long nuevo = guardar(trabajador, base.plusDays(5));
+        Long medio = guardar(trabajador, base.plusDays(2));
+        em.flush();
+        em.clear();
+
+        List<Long> nuestros = List.of(viejo, nuevo, medio);
+        assertThat(ticketService.findAll(null)).extracting(TicketDTO::id).filteredOn(nuestros::contains)
+                .containsExactly(nuevo, medio, viejo);
+        assertThat(ticketService.findAll("PENDIENTE")).extracting(TicketDTO::id).filteredOn(nuestros::contains)
+                .containsExactly(nuevo, medio, viejo);
+    }
+
+    private Long guardar(Trabajador trabajador, LocalDateTime fechaHora) {
+        Ticket ticket = Ticket.builder().origen("MANUAL").estacion("E.S. ORDEN V1026").estadoCotejo("PENDIENTE")
+                .trabajador(trabajador).fechaHora(fechaHora).importeTotal(new BigDecimal("20.00")).build();
+        return ticketRepository.save(ticket).getId();
+    }
 }
