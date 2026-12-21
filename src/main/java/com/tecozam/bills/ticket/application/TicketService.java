@@ -1545,6 +1545,7 @@ public class TicketService {
         if (fotos == null || fotos.isEmpty()) {
             return;
         }
+        List<String> fallos = new java.util.ArrayList<>();
         for (int i = 0; i < fotos.size(); i++) {
             int indice = i;
             boolean usada = ticket.getLineas().stream()
@@ -1558,9 +1559,15 @@ public class TicketService {
                         .filter(l -> l.getFotoIndice() != null && l.getFotoIndice() == indice)
                         .forEach(l -> l.setFotoUrl(url));
             } catch (Exception e) {
-                log.warn("[OCR-VALIDADO] No se pudo guardar la foto {} del ticket {}: {}",
-                        indice, ticket.getId(), e.getMessage());
+                // Error y nota en el ticket: en silencio, los tickets quedaban sin foto y nadie lo veía (producción, 21/12)
+                String motivo = e.getClass().getSimpleName() + ": " + e.getMessage();
+                log.error("[OCR-VALIDADO] No se pudo guardar la foto {} del ticket {}: {}", indice, ticket.getId(), motivo);
+                fallos.add("foto " + (indice + 1) + ", " + motivo);
             }
+        }
+        if (!fallos.isEmpty()) {
+            ticket.setObservaciones(ticket.getObservaciones()
+                    + " | Foto no guardada en el servidor (" + String.join("; ", fallos) + ")");
         }
         ticketRepository.save(ticket);
     }

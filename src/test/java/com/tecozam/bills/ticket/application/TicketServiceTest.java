@@ -119,6 +119,36 @@ class TicketServiceTest {
     }
 
     @Test
+    @DisplayName("S1 v1.0.26: si la foto no se puede guardar, el ticket se crea igual y sus observaciones dicen por qué (caso real: producción, 21/12)")
+    void createOcrValidado_fotoNoGuardada_loDiceEnObservaciones() throws Exception {
+        UsuarioCampo campo = new UsuarioCampo();
+        campo.setUsername("campo1");
+        campo.setTrabajador(trabajador);
+        when(usuarioCampoRepository.findByUsername("campo1")).thenReturn(Optional.of(campo));
+        when(tarjetaRepository.findById(200L)).thenReturn(Optional.of(tarjeta));
+        when(tarjetaAsignacionRepository.findActivaByTarjetaIdAndTrabajadorId(eq(200L), eq(2L), any(LocalDate.class)))
+                .thenReturn(Optional.of(new TarjetaAsignacion()));
+        when(vehiculoRepository.findById(1L)).thenReturn(Optional.of(vehiculo));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(fileStorageService.saveTicketFoto(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenThrow(new java.nio.file.AccessDeniedException("/app/uploads/tickets/2026/12"));
+
+        CreateTicketOcrValidadoRequest request = new CreateTicketOcrValidadoRequest(
+                200L, null, CategoriaRecurso.VEHICULO, 1L, 5L, null, TipoGasto.COMBUSTIBLE,
+                List.of(new LineaOcrDTO(0, "SIMANCAS II", LocalDateTime.of(2026, 12, 20, 20, 0), "DIESEL",
+                        null, null, null, new BigDecimal("40.74"), new BigDecimal("1.759"), new BigDecimal("71.66"))));
+        var foto = new org.springframework.mock.web.MockMultipartFile("imagenes", "f.jpg", "image/jpeg", new byte[]{1, 2});
+
+        TicketDTO creado = service.createOcrValidado("campo1", request, request.lineas(), List.of(foto));
+
+        assertThat(creado.observaciones())
+                .contains("Foto no guardada en el servidor")
+                .contains("AccessDeniedException")
+                .contains("/app/uploads/tickets/2026/12");
+        assertThat(creado.lineas()).singleElement().extracting(TicketDTO.TicketLineaDTO::fotoUrl).isNull();
+    }
+
+    @Test
     @DisplayName("createOcrValidado con discrepancia de precio vincula la operacion y marca INCIDENCIA de inmediato — bug real: antes se quedaba callado en PENDIENTE hasta pulsar Re-cotejar a mano")
     void createOcrValidado_conDiscrepancia_marcaIncidenciaDeInmediato() {
         UsuarioCampo campo = new UsuarioCampo();
