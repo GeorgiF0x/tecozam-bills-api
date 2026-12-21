@@ -29,6 +29,10 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 - **S9. «Operación no existe» en peajes.** Propuesta aceptada con el mismo «vale»: «Para los peajes propongo: dejarlos pendientes mientras no haya ningún peaje importado de esas fechas; si aun así salta la incidencia, que el texto diga que puede faltar la factura de peajes del mes.»
   - Regla concreta: un ticket de peaje sin operación se queda PENDIENTE si su tarjeta no tiene ningún peaje importado posterior a la ventana de ±24 h. Si lo tiene, abre la incidencia con un texto que menciona la factura de peajes y el Vía-T.
   - Aceptación: las incidencias que ya existen no se tocan (S3). Se reintentan como hasta ahora y casan al importar su factura.
+- **S10. Filtros individuales en Operaciones.** Usuario: «me parece que habria que separar los filtros porque veo que asi no pueden buscar bien combinadamente , osea dejaria el text con todo pero añadiria los individuales pero bueno eso despues de resolver el cotejamiento de peajes». Retomado con: «vale , el tema que dijimos antes de los filtros?».
+  - Se mantiene la búsqueda general. Se añaden Proveedor, Tarjeta, Fecha desde, Fecha hasta e Importe, combinables y resueltos en el servidor con los parámetros que ya existen, más «Limpiar filtros».
+- **S11. Buscador y filtros en Préstamos.** Usuario: «hay que agregar buscador y filtos a prestamos».
+  - Buscador (trabajador, recurso, centro de coste) y filtros por Estado y Recurso, en el navegador.
 - **S7. Mensaje de sesión caducada.** Usuario: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto».
   - Aceptación: solo el mensaje; no se cambia cuándo caduca la sesión.
 
@@ -47,6 +51,8 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T10 | S8 | inline (pwa): aviso peaje/combustible con más señales y botón «Cambiar a Peaje» | hecho | pwa `b9fe0fa` (rama `feat/v1026-fotos-rendimiento`); web `da784bc` (`auditoria-app.spec.ts` S8: 2 en rojo y luego verdes; el repostaje normal no avisa); regresión de la App 14 de 15 (`alta-vehiculo-app` necesita el backend real) |
 | T11 | S8, S3 | inline (api): `TicketLineaPlausibilidadValidator` marca «Revisar» un combustible sin litros ni carburante | hecho | api `64a6480`; `TicketLineaPlausibilidadValidatorTest`: rojo y luego verde. Solo con importe > 0, para que `camposNulosNoLanzanExcepcion` siga como antes |
 | T12 | S9, S3 | inline (api): el cotejo deja PENDIENTE el peaje sin peajes posteriores de su tarjeta; texto nuevo | hecho | api `faff9dc`; `CotejoCasosIT`: 2 en rojo y luego verdes; también pasan `TicketServiceTest` y `CotejoLineasLitrosIT` |
+| T13 | S10 | inline (web): filtros individuales en Operaciones | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había filtros) y luego verde; regresión web 76/76 |
+| T14 | S11 | inline (web): buscador y filtros en Préstamos | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había buscador) y luego verde |
 | T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
