@@ -98,3 +98,8 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - La oficina no cambia: su backend se actualiza a mano y sus frontends salen de los forks de `dfersut` con «Sync fork».
   - Riesgo para la guía: si sincronizan los forks antes de actualizar el backend, Gastos y el informe de cotejo se quedan sin datos.
   - Tiempos en T5. Siguen sin hacer: subir la versión a 1.0.26, la guía y las novedades.
+- **L14 (2026-12-21):** porcentajes con coma (web `877215c`, subido a la demo y comprobado: «15,4 %»).
+  - Usuario: «prepara los documentos yo sigo a la espera de que diego me confirme».
+  - Versión 1.0.26 en local, sin subir: api `8561ff1`, web `b6f17b5`, pwa `236f5cf`.
+  - Guía `GUIAS/GUIA-ACTUALIZACION-2026-12-21.pdf` (5 páginas, TBM-2026-028; backend antes del Sync fork) y `GUIAS/NOVEDADES-2026-12-21.pdf` (3 páginas). Fuentes en `GUIAS/fuentes/*-2026-12-21.html`; generadas con Chromium sin desbordes.
+  - Mensajes en `MAILS/MAIL-ENTREGA-v1.0.26.txt`.
