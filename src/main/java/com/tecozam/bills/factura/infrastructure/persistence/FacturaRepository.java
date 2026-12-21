@@ -24,6 +24,18 @@ public interface FacturaRepository extends JpaRepository<Factura, Long> {
 
     boolean existsByProveedorId(Long proveedorId);
 
+    /** La lista de facturas con su proveedor en la misma consulta. */
+    @Query("SELECT f FROM Factura f LEFT JOIN FETCH f.proveedor")
+    List<Factura> findAllConProveedor();
+
+    /** Tarjetas de cada factura, como {@code factura.getTarjetaResumenes().size()}: [facturaId, número]. */
+    @Query("SELECT tr.factura.id, COUNT(tr) FROM TarjetaResumen tr GROUP BY tr.factura.id")
+    List<Object[]> contarTarjetasPorFactura();
+
+    /** Operaciones de las tarjetas de cada factura, como las cuenta el detalle: [facturaId, número]. */
+    @Query("SELECT tr.factura.id, COUNT(o) FROM Operacion o JOIN o.tarjetaResumen tr GROUP BY tr.factura.id")
+    List<Object[]> contarOperacionesPorFactura();
+
     @Query("SELECT COALESCE(SUM(f.totalFactura), 0) FROM Factura f")
     BigDecimal sumTotalFactura();
 

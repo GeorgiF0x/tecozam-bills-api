@@ -352,8 +352,18 @@ public class FacturaService {
     public List<FacturaDTO> findAll(Long proveedorId) {
         List<Factura> facturas = proveedorId != null
                 ? facturaRepository.findByProveedorIdOrderByFechaDesc(proveedorId)
-                : facturaRepository.findAll();
-        return facturas.stream().map(this::toDTO).toList();
+                : facturaRepository.findAllConProveedor();
+        // Contadas en la BD: cargar las operaciones de cada factura para contarlas tardaba segundos
+        java.util.Map<Long, Long> tarjetas = porFactura(facturaRepository.contarTarjetasPorFactura());
+        java.util.Map<Long, Long> operaciones = porFactura(facturaRepository.contarOperacionesPorFactura());
+        return facturas.stream()
+                .map(f -> toDTO(f, tarjetas.getOrDefault(f.getId(), 0L).intValue(),
+                        operaciones.getOrDefault(f.getId(), 0L).intValue()))
+                .toList();
+    }
+
+    private static java.util.Map<Long, Long> porFactura(List<Object[]> filas) {
+        return filas.stream().collect(java.util.stream.Collectors.toMap(r -> (Long) r[0], r -> (Long) r[1]));
     }
 
     /**
@@ -480,7 +490,10 @@ public class FacturaService {
         int numOperaciones = f.getTarjetaResumenes() != null
                 ? f.getTarjetaResumenes().stream().mapToInt(tr -> tr.getOperaciones().size()).sum()
                 : 0;
+        return toDTO(f, numTarjetas, numOperaciones);
+    }
 
+    private FacturaDTO toDTO(Factura f, int numTarjetas, int numOperaciones) {
         return new FacturaDTO(
                 f.getId(),
                 f.getProveedor() != null ? f.getProveedor().getId() : null,
