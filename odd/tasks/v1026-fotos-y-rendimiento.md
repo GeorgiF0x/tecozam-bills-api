@@ -44,7 +44,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T2 | S2, S3 | inline (api): conteos de Facturas con una consulta agregada | hecho | api `f40b363`; `FacturaListadoIT`: 12 consultas antes, 4 o menos después, mismos conteos que el detalle |
 | T3 | S2, S3 | inline (api): carga por lotes de Hibernate | hecho | api `e5175ae`; `TicketListadoIT`: 10 consultas antes, 5 o menos después |
 | T4 | S2, S3 | inline (solo web; el backend ya paginaba y filtraba): Operaciones paginada en el servidor | hecho | web `2fd6cc0`; `v1026.spec.ts` (rojo contra la demo y luego verde en local); regresión web 68/68 |
-| T5 | S2 | inline: medir antes y después y comparar las respuestas | parcial | número de consultas medido en las pruebas (T2, T3) y peticiones de la web (T4); el tiempo en la demo queda para cuando se suba |
+| T5 | S2 | inline: medir antes y después y comparar las respuestas | hecho | demo, 21/12, tras subir a `main`: `/facturas` 1,85 s → 0,38–0,57 s; Operaciones antes 2.000 filas (643 KB) + 8.693 (2,8 MB, 0,7–1,4 s), ahora 30 filas (10 KB, 0,21–0,27 s); `/operaciones/resumen` 0,21 s (4 KB) |
 | T6 | S4, S3 | delegado (escritor, en paralelo con T8-web y T9): `GET /api/operaciones/resumen` agregado; Gastos paginado en el servidor; Reportes cuenta los tickets por estado sin descargarlos | hecho | api `c04d432` (`OperacionResumenIT`, `DashboardStatsIT`: 4 de 5 en rojo y luego verdes); web `017cfd0` (`v1026-gastos-reportes.spec.ts`: 2 en rojo y luego verdes; `arreglos-auditoria.spec.ts:181` actualizado porque fijaba el mecanismo antiguo `getAll`) |
 | T7 | S5 | inline (api): `TicketService.findAll` ordena por `fechaHora` desc e `id` desc | hecho | api `5fc1919`; `TicketListadoIT.listar_losMasRecientesPrimero`: rojo (salían por id ascendente) y luego verde |
 | T8 | S6, S3 | inline (api + web): la respuesta del import trae `tarjetasNuevas` y la web avisa con enlace a `?nuevas=1` | hecho | web `8d93ece`; `v1026.spec.ts` S6: rojo en las líneas 113 y 126, luego verde, y el caso sin tarjetas nuevas sigue igual. api `13c457a`; `TarjetasNuevasFacturaIT` y `FacturaLoteImportServiceTest`: rojo (no compilaba sin el campo) y luego verde |
@@ -92,3 +92,9 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
     - Un ticket de tipo Peaje nunca llega a la regla nueva, porque `validarLinea` sale antes.
     - Un peaje pendiente no se queda así para siempre: `escalarTicketsAntiguos` lo pasa a SIN_COTEJAR_1_MES a los 30 días.
     - La web nueva depende del backend de la misma versión: en la guía, desplegar el backend primero.
+- **L13 (2026-12-21):** el usuario autorizó subir a la demo: «mm vale adelante».
+  - `main` avanzó sin merge en los tres repos y se subió: api `492cac4`, web `b39635a`, pwa `b9fe0fa`.
+  - Dokploy desplegó el backend de la demo en unos 40 s. Vercel sirve la web nueva en `bills.z-innova.com`, y la App `b9fe0fa` está READY en producción. `curl` no la ve por el «Security Checkpoint» de Vercel.
+  - La oficina no cambia: su backend se actualiza a mano y sus frontends salen de los forks de `dfersut` con «Sync fork».
+  - Riesgo para la guía: si sincronizan los forks antes de actualizar el backend, Gastos y el informe de cotejo se quedan sin datos.
+  - Tiempos en T5. Siguen sin hacer: subir la versión a 1.0.26, la guía y las novedades.
