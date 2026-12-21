@@ -47,6 +47,29 @@ class TicketLineaPlausibilidadValidatorTest {
         assertThat(avisos).anyMatch(a -> a.contains("fuera de rango plausible"));
     }
 
+    /** S8 de la v1.0.26: peajes de Bizkaia subidos como combustible (3/11, «63-Usaldebiet», 1,85 €). */
+    @Test
+    void combustibleSinLitrosNiCarburante_pareceUnPeaje() {
+        LineaOcrDTO sinLitros = new LineaOcrDTO(0, "63-Usaldebiet", LocalDateTime.now(), "IBILBIDEA/RECORRIDO",
+                null, null, null, null, null, new BigDecimal("1.85"));
+        LineaOcrDTO conCeroLitros = new LineaOcrDTO(1, "18-Abadiño", LocalDateTime.now(), null,
+                null, null, null, BigDecimal.ZERO, null, new BigDecimal("3.30"));
+
+        assertThat(validator.validar(List.of(sinLitros), TipoGasto.COMBUSTIBLE))
+                .containsExactly("Linea 1 (foto 0): sin litros ni carburante, parece un peaje. Si lo es, cámbialo a Peaje.");
+        assertThat(validator.validar(List.of(conCeroLitros), TipoGasto.COMBUSTIBLE))
+                .containsExactly("Linea 1 (foto 1): sin litros ni carburante, parece un peaje. Si lo es, cámbialo a Peaje.");
+    }
+
+    @Test
+    void combustibleSinLitrosPeroConGasoleo_noPareceUnPeaje() {
+        LineaOcrDTO gasoleoSinLitros = new LineaOcrDTO(0, "ESTACION A", LocalDateTime.now(), "GASOLEO A",
+                null, null, null, null, null, new BigDecimal("50.00"));
+
+        assertThat(validator.validar(List.of(gasoleoSinLitros), TipoGasto.COMBUSTIBLE))
+                .noneMatch(a -> a.contains("parece un peaje"));
+    }
+
     @Test
     void peajeNoValidaPrecioLitroAunqueSeaCero() {
         List<String> avisos = validator.validar(List.of(

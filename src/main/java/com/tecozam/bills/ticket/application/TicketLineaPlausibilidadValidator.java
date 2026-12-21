@@ -55,8 +55,15 @@ public class TicketLineaPlausibilidadValidator {
         String ref = String.format(Locale.ROOT, "Linea %d (foto %s)", indice + 1,
                 l.fotoIndice() != null ? l.fotoIndice() : "?");
 
+        // Un repostaje siempre trae litros: sin ellos ni carburante es un peaje subido como combustible (producción, 21/12)
+        FamiliaProducto familia = FamiliaProducto.reconocer(l.producto());
+        if ((l.litros() == null || l.litros().signum() <= 0) && familia == null
+                && l.importeTotal() != null && l.importeTotal().signum() > 0) {
+            avisos.add(ref + ": sin litros ni carburante, parece un peaje. Si lo es, cámbialo a Peaje.");
+        }
+
         // El AdBlue en garrafa se cobra por unidades (ECO BLUE 1 × 18,00 €): su «precio por litro» no es de combustible
-        boolean adBlue = FamiliaProducto.reconocer(l.producto()) == FamiliaProducto.ADBLUE;
+        boolean adBlue = familia == FamiliaProducto.ADBLUE;
         if (!adBlue && l.precioLitro() != null
                 && (l.precioLitro().compareTo(PRECIO_LITRO_MIN) < 0 || l.precioLitro().compareTo(PRECIO_LITRO_MAX) > 0)) {
             avisos.add(String.format(Locale.ROOT,
