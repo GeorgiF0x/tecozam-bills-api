@@ -108,6 +108,47 @@ class CotejoCasosIT {
         assertThat(cotejado.getObservaciones()).isEqualTo("vehículo prestado");
     }
 
+    // ── v1.0.26, S9: peajes cuya factura de peajes aun no se ha importado ──
+
+    @Test
+    @DisplayName("un peaje sin ningún peaje posterior de su tarjeta (falta su factura de peajes) sigue PENDIENTE, sin «Operación no existe», y casa al llegar la factura")
+    void peajeSinFacturaDePeajes_siguePendienteYCasaAlLlegar() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 1, 20, 10, 29);
+        String numero = numeroNuevo();
+        Tarjeta tarjeta = tarjetaRepository.save(Tarjeta.builder().numeroTarjeta(numero).proveedor(repsol).build());
+        importar(numero, op(f.plusDays(4), "64.16", null, "41.15")); // su gasóleo sí está importado
+        Ticket t = peaje(f, "2.45", tarjeta);
+
+        ticketService.cotejarPendientes();
+
+        Ticket pendiente = recargar(t);
+        assertThat(pendiente.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(pendiente.getTipoIncidencia()).isNull();
+        assertThat(pendiente.getObservaciones()).isNull();
+
+        importar(numero, peajeOp(f.plusMinutes(3), "2.45"));
+
+        assertThat(recargar(t).getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    @Test
+    @DisplayName("un peaje cuya tarjeta ya tiene peajes posteriores importados y no aparece abre «Operación no existe» explicando la factura de peajes y el Vía-T")
+    void peajeConPeajesPosteriores_abreIncidenciaConTextoDePeaje() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 1, 22, 10, 29);
+        String numero = numeroNuevo();
+        Tarjeta tarjeta = tarjetaRepository.save(Tarjeta.builder().numeroTarjeta(numero).proveedor(repsol).build());
+        importar(numero, peajeOp(f.plusDays(3), "6.85"));
+        Ticket t = peaje(f, "2.45", tarjeta);
+
+        ticketService.cotejarPendientes();
+
+        Ticket r = recargar(t);
+        assertThat(r.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(r.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
+        assertThat(r.getObservaciones()).isEqualTo(
+                "Auto-detectado: no se encontró el peaje en ±24h: puede faltar la factura de peajes de esas fechas o haberse pagado con un Vía-T");
+    }
+
     // ── Reevaluacion de PRECIO_NO_CONCUERDA ──
 
     @Test
@@ -337,6 +378,19 @@ class CotejoCasosIT {
                 .estadoCotejo(estado).observaciones(obs).build());
         tickets.add(t.getId());
         return t;
+    }
+
+    private Ticket peaje(LocalDateTime f, String importe, Tarjeta tarjeta) {
+        Ticket t = ticketRepository.save(Ticket.builder().origen("OCR_VALIDADO").estacion("Autopista Vasco-Aragonesa")
+                .tipoGasto("PEAJE").fechaHora(f).importeTotal(new BigDecimal(importe)).tarjeta(tarjeta)
+                .estadoCotejo("PENDIENTE").build());
+        tickets.add(t.getId());
+        return t;
+    }
+
+    private Operacion peajeOp(LocalDateTime f, String importe) {
+        return Operacion.builder().fechaHora(f).conceptoUnificado("PEAJE").establecimiento("VASCO-ARAGONESA TEST")
+                .importeTotal(new BigDecimal(importe)).build();
     }
 
     private Ticket ticketConIncidenciaDePrecio(LocalDateTime f, String importe, String litros, Operacion o, String obs) {

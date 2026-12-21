@@ -19,6 +19,7 @@ import com.tecozam.bills.ticket.domain.FamiliaProducto;
 import com.tecozam.bills.ticket.domain.Ticket;
 import com.tecozam.bills.ticket.domain.TicketLinea;
 import com.tecozam.bills.ticket.domain.TipoGasto;
+import com.tecozam.bills.shared.domain.enums.ConceptoUnificado;
 import com.tecozam.bills.ticket.dto.ActualizarTicketPropioRequest;
 import com.tecozam.bills.ticket.dto.CotejoResultDTO;
 import com.tecozam.bills.ticket.dto.CreateTicketManualRequest;
@@ -433,6 +434,9 @@ public class TicketService {
                 // Resuelto a mano sin operacion («pagado en efectivo»): no se reabre; solo cambia si aparece su operacion
                 continue;
             }
+            if (esperaSuFacturaDePeajes(ticket)) {
+                continue; // sigue PENDIENTE: «Operación no existe» seria falso mientras falte su factura
+            }
             if (sinOperacion(ticket, gestorDefault)) {
                 incidencias++;
             } else {
@@ -492,8 +496,38 @@ public class TicketService {
         boolean soloAnuladas = !buscarPorNiveles(ticket, ticket.getImporteTotal(), desde, hasta, lista -> lista).isEmpty();
         abrirIncidenciaAutomatica(ticket, "OPERACION_NO_EXISTE", soloAnuladas
                 ? "en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
-                : "no se encontró operación coincidente en ±24h", responsable);
+                : esPeaje(ticket)
+                        ? "no se encontró el peaje en ±24h: puede faltar la factura de peajes de esas fechas o haberse pagado con un Vía-T"
+                        : "no se encontró operación coincidente en ±24h", responsable);
         return true;
+    }
+
+    private static boolean esPeaje(Ticket ticket) {
+        return TipoGasto.PEAJE.name().equals(ticket.getTipoGasto());
+    }
+
+    /**
+     * v1.0.26, S9: los peajes llegan en facturas aparte que a veces se importan mas tarde (en noviembre
+     * de 2026 faltaban tres de Moeve). Mientras su tarjeta no tenga ningun peaje despues de la ventana
+     * de ±24 h, su factura de peajes no esta y no se puede decir que la operacion no existe.
+     */
+    private boolean esperaSuFacturaDePeajes(Ticket ticket) {
+        if (!esPeaje(ticket)) {
+            return false;
+        }
+        String peaje = ConceptoUnificado.PEAJE.name();
+        LocalDateTime despues = ticket.getFechaHora().plusHours(24);
+        String numero = ticket.getTarjeta() != null ? ticket.getTarjeta().getNumeroTarjeta() : null;
+        if (numero != null && !numero.isBlank()) {
+            return !operacionRepository.existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjeta(
+                    peaje, despues, numero.trim());
+        }
+        String ultimos4 = ticket.getNumTarjeta4ultimos();
+        if (ultimos4 != null && !ultimos4.isBlank()) {
+            return !operacionRepository.existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjetaEndingWith(
+                    peaje, despues, ultimos4.trim());
+        }
+        return !operacionRepository.existsByConceptoUnificadoAndFechaHoraAfter(peaje, despues);
     }
 
     /** Un TARJETA_DISTINTA soltado y la operacion que tenia por litros. */

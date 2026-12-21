@@ -76,6 +76,15 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
      */
     long countByTarjetaResumen_Tarjeta_IdAndConceptoUnificadoNot(Long tarjetaId, String conceptoUnificado);
 
+    // v1.0.26, S9: si ya hay operaciones de este concepto despues de una fecha, su factura esta importada
+    boolean existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjeta(
+            String conceptoUnificado, LocalDateTime despues, String numTarjeta);
+
+    boolean existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjetaEndingWith(
+            String conceptoUnificado, LocalDateTime despues, String ultimos4);
+
+    boolean existsByConceptoUnificadoAndFechaHoraAfter(String conceptoUnificado, LocalDateTime despues);
+
     @Query("SELECT o FROM Operacion o " +
             "LEFT JOIN FETCH o.tarjetaResumen tr " +
             "LEFT JOIN FETCH tr.factura f " +
