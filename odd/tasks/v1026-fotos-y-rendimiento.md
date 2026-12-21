@@ -19,6 +19,16 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 - **S5. Orden de la lista de tickets.** Elegido: «Orden de la lista de tickets» («Que salgan primero los más recientes»).
 - **S6. Tarjetas autocreadas sin aviso.** Elegido: «Tarjetas autocreadas sin aviso» («Al importar una factura se crean tarjetas nuevas sin verificar y nadie se entera»).
   - Aceptación: la oficina se entera de las tarjetas creadas al importar y puede confirmarlas. Respeta S3.
+- **S8. Peajes subidos como combustible.** Usuario: «ppodemos poner algun tipo de comprobacion para los casos donde los operarios suban tikets de peaje como  combustible?». Propuesta aceptada con «vale»:
+  - En la App, antes de enviar:
+    - más palabras de peaje («ibilbidea», «recorrido», «túnel», Interbiak, Bidegi, nombres de autopista de las facturas);
+    - aviso si está marcado «Combustible» sin litros (o con 0) y el producto no es carburante;
+    - botón «Cambiar a Peaje» en el aviso.
+  - En el servidor, si llega un ticket de combustible sin litros ni carburante: marca «Revisar» con el motivo «parece un peaje».
+  - Aceptación: solo afecta a los tickets nuevos; S3.
+- **S9. «Operación no existe» en peajes.** Propuesta aceptada con el mismo «vale»: «Para los peajes propongo: dejarlos pendientes mientras no haya ningún peaje importado de esas fechas; si aun así salta la incidencia, que el texto diga que puede faltar la factura de peajes del mes.»
+  - Regla concreta: un ticket de peaje sin operación se queda PENDIENTE si su tarjeta no tiene ningún peaje importado posterior a la ventana de ±24 h. Si lo tiene, abre la incidencia con un texto que menciona la factura de peajes y el Vía-T.
+  - Aceptación: las incidencias que ya existen no se tocan (S3). Se reintentan como hasta ahora y casan al importar su factura.
 - **S7. Mensaje de sesión caducada.** Usuario: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto».
   - Aceptación: solo el mensaje; no se cambia cuándo caduca la sesión.
 
@@ -34,6 +44,9 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T6 | S4, S3 | delegado (escritor, en paralelo con T8-web y T9): `GET /api/operaciones/resumen` agregado; Gastos paginado en el servidor; Reportes cuenta los tickets por estado sin descargarlos | hecho | api `c04d432` (`OperacionResumenIT`, `DashboardStatsIT`: 4 de 5 en rojo y luego verdes); web `017cfd0` (`v1026-gastos-reportes.spec.ts`: 2 en rojo y luego verdes; `arreglos-auditoria.spec.ts:181` actualizado porque fijaba el mecanismo antiguo `getAll`) |
 | T7 | S5 | inline (api): `TicketService.findAll` ordena por `fechaHora` desc e `id` desc | hecho | api `5fc1919`; `TicketListadoIT.listar_losMasRecientesPrimero`: rojo (salían por id ascendente) y luego verde |
 | T8 | S6, S3 | inline (api + web): la respuesta del import trae `tarjetasNuevas` y la web avisa con enlace a `?nuevas=1` | hecho | web `8d93ece`; `v1026.spec.ts` S6: rojo en las líneas 113 y 126, luego verde, y el caso sin tarjetas nuevas sigue igual. api `13c457a`; `TarjetasNuevasFacturaIT` y `FacturaLoteImportServiceTest`: rojo (no compilaba sin el campo) y luego verde |
+| T10 | S8 | inline (pwa): aviso peaje/combustible con más señales y botón «Cambiar a Peaje» | hecho | pwa `b9fe0fa` (rama `feat/v1026-fotos-rendimiento`); web `da784bc` (`auditoria-app.spec.ts` S8: 2 en rojo y luego verdes; el repostaje normal no avisa); regresión de la App 14 de 15 (`alta-vehiculo-app` necesita el backend real) |
+| T11 | S8, S3 | inline (api): `TicketLineaPlausibilidadValidator` marca «Revisar» un combustible sin litros ni carburante | hecho | api `64a6480`; `TicketLineaPlausibilidadValidatorTest`: rojo y luego verde. Solo con importe > 0, para que `camposNulosNoLanzanExcepcion` siga como antes |
+| T12 | S9, S3 | inline (api): el cotejo deja PENDIENTE el peaje sin peajes posteriores de su tarjeta; texto nuevo | hecho | api `faff9dc`; `CotejoCasosIT`: 2 en rojo y luego verdes; también pasan `TicketServiceTest` y `CotejoLineasLitrosIT` |
 | T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
@@ -64,3 +77,12 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
     - El informe de Cotejo se queda sin datos con un backend antiguo: la guía debe decir que se despliegue antes el backend.
     - `collate` es propio de SQL Server, que es la BD en todos los entornos.
     - La selección de Validación entre páginas es solo local y cosmética.
+- **L11 (2026-12-21):** diagnóstico de los peajes sin cotejar, a partir de capturas de producción y del CSV de operaciones. Faltan tres facturas de Moeve de noviembre (AF8350000000… y dos 2026-724-…): en noviembre hay 0 peajes con tarjetas de combustible (en octubre, 241). Los tickets del 15/12 esperan a las facturas de diciembre. Tres tickets del 3/11 son peajes subidos como combustible: el aviso de la App no saltó porque los tickets de Bizkaia no dicen «peaje» ni «autopista» («63-Usaldebiet», «IBILBIDEA/RECORRIDO»). Mensaje para el departamento en `MAILS/MENSAJE-PEAJES-2026-12-21.txt`. El usuario aceptó S8 y S9: «vale». Pendiente para después: filtros por columna en Operaciones; buscador y filtros en Préstamos.
+- **L12 (2026-12-21):** comprobación y revisión de T10 a T12.
+  - Backend: 817 tests, 0 fallos, 3 omitidos.
+  - App: 14 de 15. `alta-vehiculo-app` necesita el backend real.
+  - RDD, todas aprobadas y acusadas: api `review-6bfa5569d2a2ae1d`, pwa `review-b37f7fabc8ffe117`, web `review-2bd0206061708a2d`, y el tramo acumulado de la web `2fd6cc0..da784bc` con cuatro lentes (`review-ad8fa68dc2110c5c`), que pidió el hook.
+  - Avisos comprobados:
+    - Un ticket de tipo Peaje nunca llega a la regla nueva, porque `validarLinea` sale antes.
+    - Un peaje pendiente no se queda así para siempre: `escalarTicketsAntiguos` lo pasa a SIN_COTEJAR_1_MES a los 30 días.
+    - La web nueva depende del backend de la misma versión: en la guía, desplegar el backend primero.
