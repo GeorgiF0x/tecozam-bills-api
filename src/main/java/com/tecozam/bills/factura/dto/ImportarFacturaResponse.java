@@ -10,5 +10,7 @@ public record ImportarFacturaResponse(
         int operacionesImportadas,
         String rutaPdf,
         String mensaje,
-        List<String> avisos
+        List<String> avisos,
+        // Tarjetas que la factura ha dado de alta en el maestro, para que la web avise
+        List<String> tarjetasNuevas
 ) {}

@@ -46,15 +46,15 @@ class FacturaLoteImportServiceTest {
         );
 
         when(facturaService.importar(eq(1L), eq(factura0), eq(null)))
-                .thenReturn(new ImportarFacturaResponse(10L, "FA-001", "Repsol", 1, 1, "/ruta/f0.pdf", "ok", List.of()));
+                .thenReturn(new ImportarFacturaResponse(10L, "FA-001", "Repsol", 1, 1, "/ruta/f0.pdf", "ok", List.of(), List.of("7080110080224011111")));
         when(facturaService.importar(eq(2L), eq(factura1), eq(null)))
-                .thenReturn(new ImportarFacturaResponse(11L, "FA-002", "Moeve", 1, 1, "/ruta/f1.pdf", "ok", List.of()));
+                .thenReturn(new ImportarFacturaResponse(11L, "FA-002", "Moeve", 1, 1, "/ruta/f1.pdf", "ok", List.of(), List.of()));
 
         List<ImportarFacturaLoteResultadoDTO> resultados = service.importarLote(items, fileMap);
 
         assertThat(resultados).hasSize(2);
-        assertThat(resultados.get(0)).isEqualTo(new ImportarFacturaLoteResultadoDTO(0, true, 10L, "FA-001", null));
-        assertThat(resultados.get(1)).isEqualTo(new ImportarFacturaLoteResultadoDTO(1, true, 11L, "FA-002", null));
+        assertThat(resultados.get(0)).isEqualTo(new ImportarFacturaLoteResultadoDTO(0, true, 10L, "FA-001", null, List.of("7080110080224011111")));
+        assertThat(resultados.get(1)).isEqualTo(new ImportarFacturaLoteResultadoDTO(1, true, 11L, "FA-002", null, List.of()));
     }
 
     @Test
@@ -70,7 +70,7 @@ class FacturaLoteImportServiceTest {
         );
 
         when(facturaService.importar(eq(1L), eq(facturaOk), eq(null)))
-                .thenReturn(new ImportarFacturaResponse(10L, "FA-001", "Repsol", 1, 1, "/ruta/f0.pdf", "ok", List.of()));
+                .thenReturn(new ImportarFacturaResponse(10L, "FA-001", "Repsol", 1, 1, "/ruta/f0.pdf", "ok", List.of(), List.of()));
         when(facturaService.importar(eq(999L), eq(facturaMala), eq(null)))
                 .thenThrow(new ResourceNotFoundException("Proveedor", 999L));
 
@@ -82,6 +82,7 @@ class FacturaLoteImportServiceTest {
         assertThat(resultados.get(1).exito()).isFalse();
         assertThat(resultados.get(1).facturaId()).isNull();
         assertThat(resultados.get(1).error()).isNotBlank();
+        assertThat(resultados.get(1).tarjetasNuevas()).isEmpty();
     }
 
     @Test
@@ -92,7 +93,7 @@ class FacturaLoteImportServiceTest {
         List<ImportarFacturaLoteItemDTO> items = List.of(new ImportarFacturaLoteItemDTO(1L, "factura_0", null));
 
         when(facturaService.importar(eq(1L), eq(factura0), any()))
-                .thenReturn(new ImportarFacturaResponse(10L, "FA-001", "Repsol", 1, 1, "/ruta/f0.pdf", "ok", List.of()));
+                .thenReturn(new ImportarFacturaResponse(10L, "FA-001", "Repsol", 1, 1, "/ruta/f0.pdf", "ok", List.of(), List.of()));
 
         List<ImportarFacturaLoteResultadoDTO> resultados = service.importarLote(items, fileMap);
 

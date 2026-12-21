@@ -52,10 +52,10 @@ public class FacturaLoteImportService {
             ImportarFacturaResponse response = facturaService.importar(item.proveedorId(), facturaFile, extractoFile);
 
             return new ImportarFacturaLoteResultadoDTO(
-                    indice, true, response.facturaId(), response.numFactura(), null);
+                    indice, true, response.facturaId(), response.numFactura(), null, response.tarjetasNuevas());
         } catch (Exception e) {
             log.warn("[FacturaLoteImportService] Item {} del lote fallo: {}", indice, e.getMessage());
-            return new ImportarFacturaLoteResultadoDTO(indice, false, null, null, e.getMessage());
+            return new ImportarFacturaLoteResultadoDTO(indice, false, null, null, e.getMessage(), List.of());
         }
     }
 }

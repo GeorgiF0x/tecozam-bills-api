@@ -3,6 +3,7 @@ package com.tecozam.bills.tarjeta.application;
 import com.tecozam.bills.admin.application.ConfiguracionImportService;
 import com.tecozam.bills.admin.dto.ConfiguracionImportDTO;
 import com.tecozam.bills.factura.application.FacturaService;
+import com.tecozam.bills.factura.dto.ImportarFacturaResponse;
 import com.tecozam.bills.factura.domain.Factura;
 import com.tecozam.bills.factura.domain.Operacion;
 import com.tecozam.bills.factura.domain.TarjetaResumen;
@@ -105,9 +106,11 @@ class TarjetasNuevasFacturaIT {
                 resumen(anterior.getNumeroTarjeta(), "OTRO ALIAS", "OTRO CONDUCTOR"),
                 resumen(nueva, "T.GOUVEIAZ", "TIAGUITO GOUVEIAZ")));
 
-        facturaService.importar(repsol.getId(), pdf(), null);
+        ImportarFacturaResponse respuesta = facturaService.importar(repsol.getId(), pdf(), null);
         tarjetaRepository.flush();
 
+        // S6 de la v1.0.26: la respuesta dice qué tarjetas ha creado, para que la web avise al importar
+        assertThat(respuesta.tarjetasNuevas()).containsExactly(nueva);
         Map<String, Object> creada = fila(nueva);
         assertThat(creada.get("creada_desde_factura")).isEqualTo(true);
         assertThat(creada.get("alias_factura")).isEqualTo("T.GOUVEIAZ");

@@ -1,5 +1,7 @@
 package com.tecozam.bills.factura.dto;
 
+import java.util.List;
+
 /**
  * Resultado de un item individual de {@code POST /facturas/importar-lote},
  * en el mismo orden que el manifiesto recibido. Un fallo en un item
@@ -11,5 +13,6 @@ public record ImportarFacturaLoteResultadoDTO(
         boolean exito,
         Long facturaId,
         String numFactura,
-        String error
+        String error,
+        List<String> tarjetasNuevas
 ) {}

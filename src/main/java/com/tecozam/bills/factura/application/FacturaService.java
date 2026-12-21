@@ -138,13 +138,17 @@ public class FacturaService {
         // entre import de Excel y factura PDF (resuelve BILLS-11: duplicados por
         // normalizacion divergente).
         List<Tarjeta> tarjetasTocadas = new java.util.ArrayList<>();
+        List<String> tarjetasNuevas = new java.util.ArrayList<>();
         for (TarjetaResumen tr : factura.getTarjetaResumenes()) {
             if (tr.getNumTarjeta() != null) {
                 String canonico = TarjetaNumeroNormalizer.canonical(tr.getNumTarjeta(), proveedor.getCodigo());
                 tr.setNumTarjeta(canonico);
                 Tarjeta tarjeta = tarjetaRepository.findByNumeroTarjeta(canonico)
                         .map(this::restaurarSiEliminada)
-                        .orElseGet(() -> crearTarjetaEnMaestro(canonico, tr, proveedor));
+                        .orElseGet(() -> {
+                            tarjetasNuevas.add(canonico);
+                            return crearTarjetaEnMaestro(canonico, tr, proveedor);
+                        });
                 tr.setTarjeta(tarjeta);
                 tarjetasTocadas.add(tarjeta);
 
@@ -232,7 +236,8 @@ public class FacturaService {
                 numOperaciones,
                 factura.getRutaPdf(),
                 mensaje,
-                avisos
+                avisos,
+                tarjetasNuevas
         );
     }
 
