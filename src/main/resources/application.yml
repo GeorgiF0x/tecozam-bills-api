@@ -29,6 +29,9 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        # Las relaciones perezosas de una lista (trabajador, proveedor...) se piden de 100 en 100,
+        # no una consulta por fila: listar 700 tickets hacía cientos de consultas.
+        default_batch_fetch_size: 100
         jdbc:
           time_zone: UTC
 
