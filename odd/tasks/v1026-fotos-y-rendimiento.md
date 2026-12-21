@@ -14,6 +14,13 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - Aceptación: Facturas y Operaciones devuelven exactamente los mismos datos que antes, con menos consultas y menos tiempo, medido antes y después.
 - **S3. No tocar datos existentes.** Usuario: «además pregunta para la optimizacion en las consultas etc , es IMPORTANTISIMO no tocar los datos existentes para que no se borren ni alteren».
   - Aceptación: ninguna migración de Flyway en esta versión; ningún `UPDATE`/`DELETE` nuevo sobre filas existentes; los cambios de S2 solo afectan a lecturas. S1 solo escribe en el ticket que se está creando.
+- **S4. Gastos y Reportes lentos.** Usuario: «no , vamos a aprovechar para solucionar mas fallos». Elegido: «Gastos y Reportes lentos» (como Operaciones, descargan todas las operaciones al navegador).
+  - Aceptación: mismas cifras que antes, sin descargar todas las operaciones al navegador.
+- **S5. Orden de la lista de tickets.** Elegido: «Orden de la lista de tickets» («Que salgan primero los más recientes»).
+- **S6. Tarjetas autocreadas sin aviso.** Elegido: «Tarjetas autocreadas sin aviso» («Al importar una factura se crean tarjetas nuevas sin verificar y nadie se entera»).
+  - Aceptación: la oficina se entera de las tarjetas creadas al importar y puede confirmarlas. Respeta S3.
+- **S7. Mensaje de sesión caducada.** Usuario: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto».
+  - Aceptación: solo el mensaje; no se cambia cuándo caduca la sesión.
 
 ## Tasks
 
@@ -24,6 +31,10 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T3 | S2, S3 | inline (api): carga por lotes de Hibernate | hecho | api `e5175ae`; `TicketListadoIT`: 10 consultas antes, 5 o menos después |
 | T4 | S2, S3 | inline (solo web; el backend ya paginaba y filtraba): Operaciones paginada en el servidor | hecho | web `2fd6cc0`; `v1026.spec.ts` (rojo contra la demo y luego verde en local); regresión web 68/68 |
 | T5 | S2 | inline: medir antes y después y comparar las respuestas | parcial | número de consultas medido en las pruebas (T2, T3) y peticiones de la web (T4); el tiempo en la demo queda para cuando se suba |
+| T6 | S4, S3 | delegado (escritor, en paralelo con T8-web y T9): `GET /api/operaciones/resumen` agregado; Gastos paginado en el servidor; Reportes cuenta los tickets por estado sin descargarlos | hecho | api `c04d432` (`OperacionResumenIT`, `DashboardStatsIT`: 4 de 5 en rojo y luego verdes); web `017cfd0` (`v1026-gastos-reportes.spec.ts`: 2 en rojo y luego verdes; `arreglos-auditoria.spec.ts:181` actualizado porque fijaba el mecanismo antiguo `getAll`) |
+| T7 | S5 | inline (api): `TicketService.findAll` ordena por `fechaHora` desc e `id` desc | hecho | api `5fc1919`; `TicketListadoIT.listar_losMasRecientesPrimero`: rojo (salían por id ascendente) y luego verde |
+| T8 | S6, S3 | inline (api + web): la respuesta del import trae `tarjetasNuevas` y la web avisa con enlace a `?nuevas=1` | hecho | web `8d93ece`; `v1026.spec.ts` S6: rojo en las líneas 113 y 126, luego verde, y el caso sin tarjetas nuevas sigue igual. api `13c457a`; `TarjetasNuevasFacturaIT` y `FacturaLoteImportServiceTest`: rojo (no compilaba sin el campo) y luego verde |
+| T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
 
@@ -34,3 +45,22 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 - **L5 (2026-12-21):** revisión RDD. El usuario aceptó revisar los dos candidatos («Revisar este cambio»).
   - api (`4d3250a..54ca786`): resiliencia y fiabilidad. Aprobada y acusada (lineage `review-c801296cbada3005`). Un aviso no bloqueante, R3-001: el texto de la foto se concatena sin límite de longitud. Comprobado: la columna `tickets.observaciones` es `NVARCHAR(MAX)` desde V31 y el caso nulo no se da, así que no hay riesgo.
   - web (`bad4280..2fd6cc0`): fiabilidad. Aprobada y acusada (lineage `review-73bfdb3eb3b79712`), sin hallazgos.
+- **L6 (2026-12-21):** el usuario no quiere subir todavía. Literal: «no , vamos a aprovechar para solucionar mas fallos». En la lista de pendientes eligió Gastos y Reportes, el orden de los tickets y las tarjetas autocreadas. Sobre la sesión: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto». S3 se aplica también a S4–S7. Un explorador mapea las cuatro antes de decidir cómo hacerlas.
+- **L7 (2026-12-21):** el mapa confirma que ninguna necesita migración. Tarjetas: desde V44 ya existe la marca `creada_desde_factura`, pero el aviso solo sale en el banner de inicio, no al importar. Tickets: `findAllActivos` y `findByEstadoCotejo` no ordenan, así que salen los más antiguos primero. Ruta: T6 va a un escritor (motivo: trabajo en paralelo con T8-web y T9, con superficies separadas); T7 y T8-api esperan a que termine, porque Maven y la BD de pruebas no admiten dos ejecuciones a la vez.
+- **L8 (2026-12-21):** T9. El aviso de sesión caducada sí aparece en producción: comprobado en la demo, con el texto antiguo. El primer rojo de la prueba era una carrera de la propia prueba: el efecto del login de la primera carga se quedaba la marca y la segunda navegación descartaba el aviso. Dos hipótesis descartadas: el orden de suscripción del Toaster y el doble efecto de StrictMode. Se arregló la prueba (la marca se pone con `addInitScript`) y solo cambia el texto. Queda una hipótesis sin confirmar sobre por qué se cierra la sesión al redesplegar: dos refrescos de token concurrentes (`auth-provider` y `api-client`) en los que el segundo recibe 400. No se toca: el usuario solo pidió el mensaje.
+- **L9 (2026-12-21):** el escritor entregó T6. Cambios de comportamiento que hay que contar:
+  - La búsqueda de la tabla de Gastos usa ahora el `q` del servidor, que también busca en concepto original y referencia.
+  - En Validación, la casilla de la cabecera marca solo la página visible. Sigue siendo solo local.
+  - Las sumas son exactas en decimal.
+  - La web nueva necesita el backend de la misma versión: sin `/operaciones/resumen` ni `ticketsPorEstadoCotejo`, Gastos y el informe de Cotejo no tienen datos. En la guía, desplegar primero el backend.
+  - `/operaciones/resumen` no se ha probado contra datos reales: la BD local no tiene operaciones. Queda para la demo.
+- **L10 (2026-12-21):** comprobación final y revisión de T6–T9.
+  - Batería del backend: 0 fallos y 0 errores (informes de surefire).
+  - Regresión web: 73 de 74 en la primera pasada. El fallo, `migas.spec.ts:68`, era del servidor de desarrollo huérfano («Jest worker encountered 2 child process exceptions»): tras reiniciarlo pasa 6 de 6.
+  - RDD: assess dio web `high` (autenticación en `auth-provider.tsx`) y api `medium`. El usuario aceptó las dos revisiones; las dos salieron aprobadas y acusadas (lineages `review-ff46fdf870654ef3` web y `review-b18bc8954fea8013` api).
+  - Avisos no bloqueantes, comprobados:
+    - R3-002: una clave nula en los tickets por estado no puede darse, porque `estado_cotejo` es `NOT NULL` con `CHECK` desde V5.
+    - El error del resumen de Gastos muestra la pantalla de error, no ceros.
+    - El informe de Cotejo se queda sin datos con un backend antiguo: la guía debe decir que se despliegue antes el backend.
+    - `collate` es propio de SQL Server, que es la BD en todos los entornos.
+    - La selección de Validación entre páginas es solo local y cosmética.
