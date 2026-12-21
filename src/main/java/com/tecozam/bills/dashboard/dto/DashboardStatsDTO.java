@@ -2,6 +2,7 @@ package com.tecozam.bills.dashboard.dto;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 public record DashboardStatsDTO(
         long totalFacturas,
@@ -12,5 +13,6 @@ public record DashboardStatsDTO(
         long alertasPendientes,
         long anomaliasDetectadas,
         List<GastoPorProveedorDTO> gastoPorProveedor,
-        List<EvolucionMensualDTO> evolucionMensual
+        List<EvolucionMensualDTO> evolucionMensual,
+        Map<String, Long> ticketsPorEstadoCotejo
 ) {}

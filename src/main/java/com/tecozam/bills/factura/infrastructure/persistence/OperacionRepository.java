@@ -28,6 +28,31 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             "AND NOT EXISTS (SELECT 1 FROM TicketLinea l WHERE l.operacionCotejada = o AND l.ticket.eliminadoEn IS NULL " +
             "AND (:ticketId IS NULL OR l.ticket.id <> :ticketId))";
 
+    /**
+     * Filtros del listado de operaciones ({@link #findWithFiltersEager}), compartidos con
+     * {@link #resumir} para que los totales de Gastos cuadren siempre con su tabla. Usa los
+     * alias {@code o} (operacion), {@code tr} (resumen de tarjeta) y {@code f} (factura).
+     */
+    String FILTROS_LISTADO =
+            "(:proveedorId IS NULL OR f.proveedor.id = :proveedorId) " +
+            "AND (:conceptoUnificado IS NULL OR o.conceptoUnificado = :conceptoUnificado) " +
+            "AND (:fechaDesde IS NULL OR o.fechaHora >= :fechaDesde) " +
+            "AND (:fechaHasta IS NULL OR o.fechaHora <= :fechaHasta) " +
+            "AND (:numTarjeta IS NULL OR tr.numTarjeta LIKE %:numTarjeta) " +
+            "AND (:importeMin IS NULL OR o.importeTotal >= :importeMin) " +
+            "AND (:importeMax IS NULL OR o.importeTotal <= :importeMax) " +
+            "AND (:litrosMin IS NULL OR o.cantidad >= :litrosMin) " +
+            "AND (:litrosMax IS NULL OR o.cantidad <= :litrosMax) " +
+            "AND (:q IS NULL OR LOWER(o.establecimiento) LIKE LOWER(CONCAT('%', :q, '%')) " +
+            "     OR LOWER(o.conceptoOriginal) LIKE LOWER(CONCAT('%', :q, '%')) " +
+            "     OR LOWER(tr.numTarjeta) LIKE LOWER(CONCAT('%', :q, '%')) " +
+            "     OR LOWER(tr.conductor) LIKE LOWER(CONCAT('%', :q, '%')) " +
+            "     OR LOWER(o.referencia) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "AND ((:soloDisponibles) IS NULL OR (:soloDisponibles) = FALSE OR (NOT EXISTS (" +
+            "     SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL) " +
+            "     AND NOT EXISTS (SELECT 1 FROM TicketLinea l WHERE l.operacionCotejada = o " +
+            "     AND l.ticket.eliminadoEn IS NULL))) ";
+
     /** Devuelve el rango de fechas disponible: [min, max] o null si no hay datos */
     @Query("SELECT MIN(o.fechaHora), MAX(o.fechaHora) FROM Operacion o WHERE o.fechaHora IS NOT NULL")
     Object[] findDateRange();
@@ -214,24 +239,7 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             "LEFT JOIN FETCH o.tarjetaResumen tr " +
             "LEFT JOIN FETCH tr.factura f " +
             "LEFT JOIN FETCH f.proveedor " +
-            "WHERE (:proveedorId IS NULL OR f.proveedor.id = :proveedorId) " +
-            "AND (:conceptoUnificado IS NULL OR o.conceptoUnificado = :conceptoUnificado) " +
-            "AND (:fechaDesde IS NULL OR o.fechaHora >= :fechaDesde) " +
-            "AND (:fechaHasta IS NULL OR o.fechaHora <= :fechaHasta) " +
-            "AND (:numTarjeta IS NULL OR tr.numTarjeta LIKE %:numTarjeta) " +
-            "AND (:importeMin IS NULL OR o.importeTotal >= :importeMin) " +
-            "AND (:importeMax IS NULL OR o.importeTotal <= :importeMax) " +
-            "AND (:litrosMin IS NULL OR o.cantidad >= :litrosMin) " +
-            "AND (:litrosMax IS NULL OR o.cantidad <= :litrosMax) " +
-            "AND (:q IS NULL OR LOWER(o.establecimiento) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "     OR LOWER(o.conceptoOriginal) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "     OR LOWER(tr.numTarjeta) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "     OR LOWER(tr.conductor) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "     OR LOWER(o.referencia) LIKE LOWER(CONCAT('%', :q, '%'))) " +
-            "AND ((:soloDisponibles) IS NULL OR (:soloDisponibles) = FALSE OR (NOT EXISTS (" +
-            "     SELECT 1 FROM Ticket t WHERE t.operacionCotejada = o AND t.eliminadoEn IS NULL) " +
-            "     AND NOT EXISTS (SELECT 1 FROM TicketLinea l WHERE l.operacionCotejada = o " +
-            "     AND l.ticket.eliminadoEn IS NULL))) " +
+            "WHERE " + FILTROS_LISTADO +
             "ORDER BY o.fechaHora DESC")
     Page<Operacion> findWithFiltersEager(
             @Param("proveedorId") Long proveedorId,
@@ -246,5 +254,34 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             @Param("litrosMin") BigDecimal litrosMin,
             @Param("litrosMax") BigDecimal litrosMax,
             Pageable pageable
+    );
+
+    /**
+     * Las operaciones de {@link #findWithFiltersEager} con los mismos filtros, contadas y sumadas
+     * por concepto, proveedor y conductor: una fila por combinación (concepto, proveedor,
+     * conductor, nº, Σimporte, Σlitros). Concepto y conductor se agrupan distinguiendo
+     * mayúsculas, como hacía la web al sumarlas; la colación de la BD no las distingue.
+     */
+    @Query("SELECT collate(o.conceptoUnificado as Latin1_General_BIN2), p.nombre, " +
+            "collate(tr.conductor as Latin1_General_BIN2), COUNT(o), SUM(o.importeTotal), SUM(o.cantidad) " +
+            "FROM Operacion o " +
+            "LEFT JOIN o.tarjetaResumen tr " +
+            "LEFT JOIN tr.factura f " +
+            "LEFT JOIN f.proveedor p " +
+            "WHERE " + FILTROS_LISTADO +
+            "GROUP BY collate(o.conceptoUnificado as Latin1_General_BIN2), p.id, p.nombre, " +
+            "collate(tr.conductor as Latin1_General_BIN2)")
+    List<Object[]> resumir(
+            @Param("proveedorId") Long proveedorId,
+            @Param("conceptoUnificado") String conceptoUnificado,
+            @Param("fechaDesde") LocalDateTime fechaDesde,
+            @Param("fechaHasta") LocalDateTime fechaHasta,
+            @Param("numTarjeta") String numTarjeta,
+            @Param("q") String q,
+            @Param("soloDisponibles") Boolean soloDisponibles,
+            @Param("importeMin") BigDecimal importeMin,
+            @Param("importeMax") BigDecimal importeMax,
+            @Param("litrosMin") BigDecimal litrosMin,
+            @Param("litrosMax") BigDecimal litrosMax
     );
 }

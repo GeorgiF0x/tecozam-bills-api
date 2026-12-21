@@ -15,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -44,7 +46,7 @@ public class DashboardService {
                 List.of("INCIDENCIA", "SIN_COINCIDENCIA"));
 
         long totalTickets = ticketRepository.count();
-        long ticketsCotejados = ticketRepository.findByEstadoCotejo("COTEJADO").size();
+        long ticketsCotejados = ticketRepository.countByEstadoCotejoIn(List.of("COTEJADO"));
         double porcentajeCotejado = totalTickets > 0
                 ? (ticketsCotejados * 100.0) / totalTickets
                 : 0.0;
@@ -75,7 +77,17 @@ public class DashboardService {
                 alertasPendientes,
                 anomaliasDetectadas,
                 gastoPorProveedor,
-                evolucionMensual
+                evolucionMensual,
+                ticketsPorEstadoCotejo()
         );
+    }
+
+    /** Tickets no borrados por estado de cotejo, los mismos que lista /api/tickets (Reportes). */
+    private Map<String, Long> ticketsPorEstadoCotejo() {
+        Map<String, Long> porEstado = new HashMap<>();
+        for (Object[] fila : ticketRepository.countActivosPorEstadoCotejo()) {
+            porEstado.put((String) fila[0], (Long) fila[1]);
+        }
+        return porEstado;
     }
 }

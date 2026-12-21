@@ -2,6 +2,7 @@ package com.tecozam.bills.factura.infrastructure.web;
 
 import com.tecozam.bills.factura.domain.Operacion;
 import com.tecozam.bills.factura.dto.OperacionDTO;
+import com.tecozam.bills.factura.dto.OperacionResumenDTO;
 import com.tecozam.bills.factura.infrastructure.persistence.OperacionRepository;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -72,6 +73,31 @@ public class OperacionController {
                 .findWithFiltersEager(proveedorId, conceptoUnificado, desde, hasta, numTarjeta, q, soloDisponibles,
                         importeMin, importeMax, litrosMin, litrosMax, pageable)
                 .map(o -> toDTO(o, cotejadas));
+    }
+
+    /**
+     * Totales y reparto por concepto, proveedor y conductor de las operaciones que
+     * devolvería {@link #findAll} con los mismos filtros, sin traerlas (Gastos).
+     */
+    @GetMapping("/resumen")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GESTOR', 'CONSULTA')")
+    public OperacionResumenDTO resumen(
+            @RequestParam(required = false) Long proveedorId,
+            @RequestParam(required = false) String conceptoUnificado,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
+            @RequestParam(required = false) String numTarjeta,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Boolean soloDisponibles,
+            @RequestParam(required = false) BigDecimal importeMin,
+            @RequestParam(required = false) BigDecimal importeMax,
+            @RequestParam(required = false) BigDecimal litrosMin,
+            @RequestParam(required = false) BigDecimal litrosMax
+    ) {
+        LocalDateTime desde = fechaDesde != null ? fechaDesde.atStartOfDay() : null;
+        LocalDateTime hasta = fechaHasta != null ? fechaHasta.atTime(23, 59, 59) : null;
+        return OperacionResumenDTO.de(operacionRepository.resumir(proveedorId, conceptoUnificado, desde, hasta,
+                numTarjeta, q, soloDisponibles, importeMin, importeMax, litrosMin, litrosMax));
     }
 
     /**

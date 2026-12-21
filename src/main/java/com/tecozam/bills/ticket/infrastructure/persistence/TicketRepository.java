@@ -55,6 +55,10 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Query("SELECT COUNT(t) FROM Ticket t WHERE t.estadoCotejo IN :estados AND t.eliminadoEn IS NULL")
     long countByEstadoCotejoIn(@Param("estados") List<String> estados);
 
+    /** Tickets no borrados por estado de cotejo: filas (estado, nº), sin cargarlos. */
+    @Query("SELECT t.estadoCotejo, COUNT(t) FROM Ticket t WHERE t.eliminadoEn IS NULL GROUP BY t.estadoCotejo")
+    List<Object[]> countActivosPorEstadoCotejo();
+
     /**
      * Tickets cuya operación cotejada, la suya o la de una de sus líneas (v1.0.24, S5),
      * pertenece a una factura concreta (NEW-09). Incluye los borrados: su enlace
