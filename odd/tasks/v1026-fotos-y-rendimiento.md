@@ -56,7 +56,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - `/operaciones/resumen` no se ha probado contra datos reales: la BD local no tiene operaciones. Queda para la demo.
 - **L10 (2026-12-21):** comprobación final y revisión de T6–T9.
   - Batería del backend: 0 fallos y 0 errores (informes de surefire).
-  - Regresión web: 73 de 74 en la primera pasada. El fallo, `migas.spec.ts:68`, era del servidor de desarrollo huérfano («Jest worker encountered 2 child process exceptions»): tras reiniciarlo pasa 6 de 6.
+  - Regresión web: 73 de 74 en la primera pasada. El fallo, `migas.spec.ts:68`, era del servidor de desarrollo huérfano («Jest worker encountered 2 child process exceptions»): tras reiniciarlo pasa 6 de 6. La segunda pasada completa, con el servidor nuevo, da 74 de 74.
   - RDD: assess dio web `high` (autenticación en `auth-provider.tsx`) y api `medium`. El usuario aceptó las dos revisiones; las dos salieron aprobadas y acusadas (lineages `review-ff46fdf870654ef3` web y `review-b18bc8954fea8013` api).
   - Avisos no bloqueantes, comprobados:
     - R3-002: una clave nula en los tickets por estado no puede darse, porque `estado_cotejo` es `NOT NULL` con `CHECK` desde V5.
