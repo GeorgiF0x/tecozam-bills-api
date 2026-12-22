@@ -948,4 +948,91 @@ class MoeveFacturaParserTest {
         assertThat(operaciones).hasSize(1);
         assertThat(operaciones.get(0).getImporteTotal()).isEqualByComparingTo(new BigDecimal("3.20"));
     }
+
+    @Test
+    @DisplayName("parseExtracto lee el importe de \"OTRAS COMPRAS\" + \"REDUCIDO\"/\"SUPERREDUCIDO\" cuando cae en una tercera línea, con o sin kilómetros (factura real BA72400000722607: 47 operaciones sin importe)")
+    void parseExtractoOtrasComprasReducidoConImporteEnTerceraLinea() {
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+        parser.parseExtracto(List.of(
+                "MATRÍCULA: 1234ABC / PAN:708011008022433112",
+                "E.S. ADANERO II 07-11-2026 10:54 OTRAS COMPRAS", "REDUCIDO", "72.685 0,00 2,75 10",
+                "E.S. ADANERO II 07-11-2026 10:54 OTRAS COMPRAS", "SUPERREDUCIDO", "72.685 0,00 2,80 4",
+                "E.S. ADANERO II 07-11-2026 10:54 DIESEL STAR 72.685 35,34 1,955 69,09 1,884 66,581 0,135EUR/L -7,280 61,81 21",
+                "E.S. JUBERA", "SUR", "08-11-2026 00:05 OTRAS COMPRAS", "REDUCIDO", "0,00 9,20 10",
+                "E.S. BOLUETA 09-11-2026 19:28 OTRAS COMPRAS 0,00 16,85 21"), tarjetas);
+
+        List<Operacion> ops = tarjetas.get(0).getOperaciones();
+        assertThat(ops).extracting(op -> op.getImporteTotal().toPlainString())
+                .containsExactly("2.75", "2.80", "61.81", "9.20", "16.85");
+        assertThat(ops).extracting(Operacion::getEstablecimiento)
+                .containsExactly("E.S. ADANERO II", "E.S. ADANERO II", "E.S. ADANERO II", "E.S. JUBERA SUR", "E.S. BOLUETA");
+        assertThat(ops.get(0).getConceptoOriginal()).startsWith("OTRAS COMPRAS REDUCIDO");
+        assertThat(ops.get(0).getCantidad()).isNull();
+    }
+
+    @Test
+    @DisplayName("parseExtracto conserva la operación Family B sin importe si las líneas siguientes no lo traen, y no se come la operación siguiente")
+    void parseExtractoFamilyBSinImporteNoPierdeOperaciones() {
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+        parser.parseExtracto(List.of(
+                "MATRÍCULA: 1234ABC / PAN:708011008022433112",
+                "E.S. ADANERO II 07-11-2026 10:54 OTRAS COMPRAS", "REDUCIDO",
+                "E.S. BOLUETA 09-11-2026 19:28 OTRAS COMPRAS 0,00 16,85 21"), tarjetas);
+
+        List<Operacion> ops = tarjetas.get(0).getOperaciones();
+        assertThat(ops).hasSize(2);
+        assertThat(ops.get(0).getImporteTotal()).isNull();
+        assertThat(ops.get(1).getImporteTotal()).isEqualByComparingTo("16.85");
+    }
+
+    @Test
+    @DisplayName("parseResumenIva suma los bloques RESUMEN IVA de todas las páginas y no cuenta dos veces una fila repetida (factura real BA72400000722607: total 54.547,64 en vez de 54.818,80)")
+    void parseResumenIvaSumaLosBloquesDeTodasLasPaginas() {
+        List<String> cabecera = List.of("RESUMEN IVA", "MONEDA", "BASE", "IMPONIBLE", "TIPO", "% CUOTA", "IMPORTE", "TOTAL");
+        List<String> lines = new ArrayList<>(cabecera);
+        lines.addAll(List.of("EUR 45.080,72 21,00 9.466,92 54.547,64", "REG.MERC.MADRID TOMO 6265 FOLIO 0"));
+        lines.addAll(cabecera);
+        lines.addAll(List.of("EUR 45.080,72 21,00 9.466,92 54.547,64", "EUR 244,01 10,00 24,40 268,41",
+                "EUR 2,64 4,00 0,11 2,75", "SE APORTA DETALLE DE LA FACTURA EN EXTRACTO ANEXO"));
+
+        MoeveFacturaParser.ResumenIvaTotales totales = parser.parseResumenIva(lines, MoeveFacturaParser.InvoiceLocale.ES);
+
+        assertThat(totales.baseImponible()).isEqualByComparingTo("45327.37");
+        assertThat(totales.totalIva()).isEqualByComparingTo("9491.43");
+        assertThat(totales.totalFactura()).isEqualByComparingTo("54818.80");
+    }
+
+    @Test
+    @DisplayName("parseExtracto une el concepto partido también en Family A (\"DIESEL\" + \"OPTIMA\" + importes; factura real 2026-724-100113733: 57 repostajes sin litros ni importe) y no se come la operación siguiente")
+    void parseExtractoFamilyAConceptoDeCombustiblePartido() {
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+        parser.parseExtracto(List.of(
+                "*** MATRICULA/TARJETA 1234ABC *** 708011008022408411 ***",
+                "LOS LLANOS ZAMORA 2026-02-04", "08:07", "11453008912 DIESEL", "OPTIMA",
+                "59,92 *1,539 92,22 DC-EURO/LT 0,165000 9,89 82,33",
+                "LOS LLANOS ZAMORA 2026-02-19", "15:56", "11499001383 DIESEL",
+                "11499001384 DIESEL STAR 97,79 *1,459 142,68 DC-EURO/LT 0,145000 14,18 128,50"), tarjetas);
+
+        List<Operacion> ops = tarjetas.get(0).getOperaciones();
+        assertThat(ops).extracting(Operacion::getReferencia).containsExactly("11453008912", "11499001383", "11499001384");
+        assertThat(ops.get(0).getConceptoOriginal()).isEqualTo("DIESEL OPTIMA");
+        assertThat(ops.get(0).getFechaHora()).isEqualTo(LocalDateTime.of(2026, 2, 4, 8, 7));
+        assertThat(ops.get(0).getCantidad()).isEqualByComparingTo("59.92");
+        assertThat(ops.get(0).getImporteTotal()).isEqualByComparingTo("82.33");
+        assertThat(ops.get(1).getImporteTotal()).isNull();
+        assertThat(ops.get(2).getImporteTotal()).isEqualByComparingTo("128.50");
+    }
+
+    @Test
+    @DisplayName("parseExtracto lee \"OTRAS COMPRAS\" + \"REDUCIDO\" cuando la línea de importes trae \"Uds.\" (facturas reales de marzo a mayo de 2026)")
+    void parseExtractoOtrasComprasReducidoConUnidades() {
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+        parser.parseExtracto(List.of(
+                "MATRÍCULA: 1234ABC / PAN:708011008022433112",
+                "E.S. SIERRA DE MUELA 08-04-2026 20:24:34 OTRAS COMPRAS", "REDUCIDO", "2,00 Uds. 2,200 4,40 4,20 10"),
+                tarjetas);
+
+        assertThat(tarjetas.get(0).getOperaciones()).singleElement()
+                .satisfies(op -> assertThat(op.getImporteTotal()).isEqualByComparingTo("4.20"));
+    }
 }

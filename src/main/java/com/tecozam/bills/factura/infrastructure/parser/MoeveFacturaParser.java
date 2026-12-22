@@ -373,53 +373,52 @@ public class MoeveFacturaParser implements FacturaParser {
      * primaria; esa línea queda sólo como respaldo/cruce). Soporta filas con
      * o sin código de moneda y filas donde la cuota fue omitida (p. ej. tipo
      * 0%), derivando en ese caso cuota = total - base. Si el bloque agrupa
-     * varias filas (una por tipo de IVA), se suman. Devuelve {@code null} si
+     * varias filas (una por tipo de IVA), se suman, también cuando el bloque se
+     * repite en otra página con más tipos (factura real BA72400000722607: 21 %
+     * en la primera, 10 % y 4 % en la segunda). Devuelve {@code null} si
      * no se encuentra el bloque o ninguna fila de datos coincide.
      */
     ResumenIvaTotales parseResumenIva(List<String> lines, InvoiceLocale locale) {
         String keyword = stripAccents(locale.lexicon("RESUMEN")).toUpperCase(Locale.ROOT);
-        int startIndex = -1;
-        for (int i = 0; i < lines.size(); i++) {
-            String folded = stripAccents(lines.get(i)).toUpperCase(Locale.ROOT);
-            if (folded.contains(keyword)) {
-                startIndex = i;
-                break;
-            }
-        }
-        if (startIndex < 0) return null;
 
         BigDecimal base = BigDecimal.ZERO;
         BigDecimal cuota = BigDecimal.ZERO;
         BigDecimal total = BigDecimal.ZERO;
         boolean matchedAnyRow = false;
+        // Una fila que se repite tal cual en otra página es la misma, no otro importe.
+        Set<String> filasVistas = new HashSet<>();
 
-        int limit = Math.min(lines.size(), startIndex + 1 + RESUMEN_IVA_SCAN_WINDOW);
-        for (int i = startIndex + 1; i < limit; i++) {
-            String line = lines.get(i);
+        for (int start = 0; start < lines.size(); start++) {
+            if (!stripAccents(lines.get(start)).toUpperCase(Locale.ROOT).contains(keyword)) continue;
 
-            Matcher m4 = P_RESUMEN_ROW_4.matcher(line);
-            if (m4.matches()) {
-                base = base.add(parseAmount(m4.group(2)));
-                cuota = cuota.add(parseAmount(m4.group(4)));
-                total = total.add(parseAmount(m4.group(5)));
-                matchedAnyRow = true;
-                continue;
+            boolean matchedInBlock = false;
+            int limit = Math.min(lines.size(), start + 1 + RESUMEN_IVA_SCAN_WINDOW);
+            for (int i = start + 1; i < limit; i++) {
+                String line = lines.get(i);
+                Matcher m4 = P_RESUMEN_ROW_4.matcher(line);
+                Matcher m3 = P_RESUMEN_ROW_3.matcher(line);
+
+                if (m4.matches()) {
+                    matchedInBlock = true;
+                    if (!filasVistas.add(line)) continue;
+                    base = base.add(parseAmount(m4.group(2)));
+                    cuota = cuota.add(parseAmount(m4.group(4)));
+                    total = total.add(parseAmount(m4.group(5)));
+                } else if (m3.matches()) {
+                    matchedInBlock = true;
+                    if (!filasVistas.add(line)) continue;
+                    BigDecimal rowBase = parseAmount(m3.group(2));
+                    BigDecimal rowTotal = parseAmount(m3.group(4));
+                    base = base.add(rowBase);
+                    total = total.add(rowTotal);
+                    cuota = cuota.add(rowTotal.subtract(rowBase));
+                } else if (matchedInBlock) {
+                    // Ya vimos al menos una fila de datos y esta línea no encaja:
+                    // fin del bloque (p. ej. línea "TOTAL DOCUMENTO...").
+                    break;
+                }
             }
-
-            Matcher m3 = P_RESUMEN_ROW_3.matcher(line);
-            if (m3.matches()) {
-                BigDecimal rowBase = parseAmount(m3.group(2));
-                BigDecimal rowTotal = parseAmount(m3.group(4));
-                base = base.add(rowBase);
-                total = total.add(rowTotal);
-                cuota = cuota.add(rowTotal.subtract(rowBase));
-                matchedAnyRow = true;
-                continue;
-            }
-
-            // Ya vimos al menos una fila de datos y esta línea no encaja:
-            // fin del bloque (p. ej. línea "TOTAL DOCUMENTO...").
-            if (matchedAnyRow) break;
+            matchedAnyRow |= matchedInBlock;
         }
 
         if (!matchedAnyRow) return null;
@@ -697,6 +696,13 @@ public class MoeveFacturaParser implements FacturaParser {
                 pendingPeaje = null;
             }
 
+            // Operación con el concepto partido en varias líneas: se une antes de leerla.
+            int finOperacion = finOperacionPartida(lines, i);
+            if (finOperacion > i) {
+                line = String.join(" ", lines.subList(i, finOperacion + 1));
+                i = finOperacion;
+            }
+
             // Detectar línea de operación Family A (empieza con número largo
             // seguido de concepto)
             Matcher opM = P_OP_LINE.matcher(line);
@@ -898,6 +904,34 @@ public class MoeveFacturaParser implements FacturaParser {
     private static boolean isAllNumericTokensLine(String line) {
         String[] tokens = line.split("\\s+");
         return tokens.length > 0 && Arrays.stream(tokens).allMatch(MoeveFacturaParser::isNumericToken);
+    }
+
+    private static final int MAX_LINEAS_CONCEPTO_PARTIDO = 3;
+
+    /** Línea que solo trae los valores de una operación: kilómetros opcionales y un primer número con decimales. */
+    private static final Pattern P_VALORES_OPERACION =
+            Pattern.compile("^(?:\\d{1,3}(?:\\.\\d{3})*\\s+)?-?[\\d.]+,\\d+(?:\\s.*)?$");
+
+    /**
+     * Última línea de una operación cuyo concepto no cabe en una sola línea y
+     * deja los valores en otra. Ejemplos reales: "... OTRAS COMPRAS" /
+     * "REDUCIDO" / "72.685 0,00 2,75 10" (Family B) y "11453008912 DIESEL" /
+     * "OPTIMA" / "59,92 *1,539 92,22 ... 82,33" (Family A). Devuelve
+     * {@code index} si la línea no es una operación partida o no aparece la
+     * línea de valores; entonces la operación se guarda sin importe.
+     */
+    private static int finOperacionPartida(List<String> lines, int index) {
+        String line = lines.get(index);
+        boolean esOperacion = P_OP_LINE.matcher(line).matches() || P_OP_LINE_B.matcher(line).matches()
+                || P_OP_LINE_B_SIN_ESTABLECIMIENTO.matcher(line).matches();
+        if (!esOperacion || Arrays.stream(line.split("\\s+")).anyMatch(MoeveFacturaParser::isNumericToken)) {
+            return index;
+        }
+        for (int i = index + 1; i < lines.size() && i <= index + MAX_LINEAS_CONCEPTO_PARTIDO; i++) {
+            if (P_VALORES_OPERACION.matcher(lines.get(i)).matches()) return i;
+            if (containsDigit(lines.get(i))) return index;
+        }
+        return index;
     }
 
     /**
