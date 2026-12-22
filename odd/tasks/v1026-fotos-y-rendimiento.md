@@ -42,6 +42,8 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   2. «**Si la hora no cuadra pero la tarjeta, los litros y el importe son idénticos**, buscar en ±24 h y proponerlo como «Fecha incorrecta» para que lo confirme el gestor.» Solo tickets de una línea y si queda una única operación.
   3. «**Repostajes sin factura del mes en «Pendiente»**, igual que los peajes.» Misma regla que S9: su tarjeta no tiene ningún cargo que no sea peaje posterior a ±24 h.
   - Aceptación: S3. A los 30 días sigue saltando «Sin cotejar hace más de un mes».
+- **S14. Aviso al vincular a mano.** Propuesta aceptada con «vale»: «un **aviso al vincular a mano** cuando el importe, los litros o la fecha no cuadren. […] No bloquearía, porque a veces la diferencia es legítima, y no tocaría datos existentes.»
+  - Aceptación: sale al vincular desde Tickets y desde Operaciones; cancelar no escribe nada; con los datos cuadrados no sale. Supuesto: la fecha avisa a más de 24 h, porque se vincula a mano justo cuando falla la hora.
 - **S7. Mensaje de sesión caducada.** Usuario: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto».
   - Aceptación: solo el mensaje; no se cambia cuándo caduca la sesión.
 
@@ -64,6 +66,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T14 | S11 | inline (web): buscador y filtros en Préstamos | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había buscador) y luego verde |
 | T15 | S12, S3 | inline (api): respaldo por Vía-T en el cotejo de peajes | hecho | api `98cf461`, `32ab488`; `CotejoCasosIT`: 4 en rojo y luego verdes |
 | T16 | S13, S3 | inline (api): productos distintos, hora equivocada y repostajes sin factura | hecho | api `98cf461`, `32ab488`; `CotejoCasosIT`: 2 en rojo y luego verdes, más 2 de protección; `observacionHumanaSobreviveAlCotejo` importa ahora una factura posterior (regla 3). `CotejoLineasLitrosIT` y `TicketServiceCreateOcrValidadoIT`: quien pierde la operación prestada queda PENDIENTE si falta su factura. Batería: 628 unitarias y 197 de BD, 0 fallos, 3 omitidos |
+| T17 | S14 | inline (web): `use-avisos-vinculo.ts` y las dos ventanas de vincular | hecho | web `39c2519`; `v1026-aviso-vincular.spec.ts`: 2 en rojo contra la demo, 5 de 5 en verde en local; regresión web 81 de 81 |
 | T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
@@ -126,3 +129,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - R3-001 (crítico: una anulación podía perderse al filtrar por producto) no se reproducía: `idsAnuladas` busca la pareja en toda la factura. Queda fijado con `cargoAnuladoDeOtroProducto_noEsCandidato`, y las anulaciones se quitan ahora antes del filtro.
   - Guía, novedades y correo de la v1.0.26 actualizados; el correo ya no dice que falten «tres» facturas de noviembre.
   - Los vínculos cruzados que ya existen en producción (#560 y #561) no se corrigen solos: desvincular los dos y volver a vincular.
+- **L18 (2026-12-22):** causa del #872 confirmada con capturas: el #717 (27/11 00:00, 45,03 €, 25,03 L) tiene la operación 55000, que es la del #872; la suya, la 55003, está libre. Por el código, el cotejo automático no puede haberlo hecho (busca en ±2 h y habría abierto incidencia): fue un vínculo a mano, que el servidor acepta sin comprobar los datos.
+  - En producción lo corrige la oficina: desvincular el #717, vincularlo a la 55003 y vincular el #872 a la 55000.
+  - El usuario acepta el aviso (S14): «vale». Es solo de la web; el servidor sigue aceptando el vínculo.
+  - Dos pruebas antiguas confirman ahora el aviso: `v1024-verif.spec.ts` P2 y `flujos.spec.ts` (esta última, de recorrido contra la demo, sin ejecutar).
