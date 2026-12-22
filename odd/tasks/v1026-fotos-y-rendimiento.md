@@ -62,8 +62,8 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T12 | S9, S3 | inline (api): el cotejo deja PENDIENTE el peaje sin peajes posteriores de su tarjeta; texto nuevo | hecho | api `faff9dc`; `CotejoCasosIT`: 2 en rojo y luego verdes; también pasan `TicketServiceTest` y `CotejoLineasLitrosIT` |
 | T13 | S10 | inline (web): filtros individuales en Operaciones | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había filtros) y luego verde; regresión web 76/76 |
 | T14 | S11 | inline (web): buscador y filtros en Préstamos | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había buscador) y luego verde |
-| T15 | S12, S3 | inline (api): respaldo por Vía-T en el cotejo de peajes | hecho | `CotejoCasosIT`: 4 en rojo y luego verdes |
-| T16 | S13, S3 | inline (api): productos distintos, hora equivocada y repostajes sin factura | hecho | `CotejoCasosIT`: 2 en rojo y luego verdes, más 2 de protección; `observacionHumanaSobreviveAlCotejo` importa ahora una factura posterior (regla 3). `CotejoLineasLitrosIT` y `TicketServiceCreateOcrValidadoIT`: quien pierde la operación prestada queda PENDIENTE si falta su factura. Batería: 628 unitarias y 197 de BD, 0 fallos, 3 omitidos |
+| T15 | S12, S3 | inline (api): respaldo por Vía-T en el cotejo de peajes | hecho | api `98cf461`, `32ab488`; `CotejoCasosIT`: 4 en rojo y luego verdes |
+| T16 | S13, S3 | inline (api): productos distintos, hora equivocada y repostajes sin factura | hecho | api `98cf461`, `32ab488`; `CotejoCasosIT`: 2 en rojo y luego verdes, más 2 de protección; `observacionHumanaSobreviveAlCotejo` importa ahora una factura posterior (regla 3). `CotejoLineasLitrosIT` y `TicketServiceCreateOcrValidadoIT`: quien pierde la operación prestada queda PENDIENTE si falta su factura. Batería: 628 unitarias y 197 de BD, 0 fallos, 3 omitidos |
 | T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
@@ -122,3 +122,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - #560 (gasolina, 23/11 06:59; cargo a las 09:38) se vinculó al lavado de las 08:55, y #561 (el lavado) se quedó con la gasolina.
   - #872 (Valdevilla, 18/11 18:34) no casó con la operación 55000, que es de las 18:33 y tiene la misma tarjeta, litros e importe. Causa sin confirmar; posible ticket duplicado.
   - El usuario responde «si» a los tres cambios de S13 junto con el Vía-T.
+- **L17 (2026-12-22):** RDD de T15 y T16 (riesgo medio, consentimiento dado): aprobado y acusado hasta `32ab488`.
+  - R3-001 (crítico: una anulación podía perderse al filtrar por producto) no se reproducía: `idsAnuladas` busca la pareja en toda la factura. Queda fijado con `cargoAnuladoDeOtroProducto_noEsCandidato`, y las anulaciones se quitan ahora antes del filtro.
+  - Guía, novedades y correo de la v1.0.26 actualizados; el correo ya no dice que falten «tres» facturas de noviembre.
+  - Los vínculos cruzados que ya existen en producción (#560 y #561) no se corrigen solos: desvincular los dos y volver a vincular.
