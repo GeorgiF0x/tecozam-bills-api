@@ -133,3 +133,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - En producción lo corrige la oficina: desvincular el #717, vincularlo a la 55003 y vincular el #872 a la 55000.
   - El usuario acepta el aviso (S14): «vale». Es solo de la web; el servidor sigue aceptando el vínculo.
   - Dos pruebas antiguas confirman ahora el aviso: `v1024-verif.spec.ts` P2 y `flujos.spec.ts` (esta última, de recorrido contra la demo, sin ejecutar).
+- **L19 (2026-12-22):** RDD de T17 (riesgo medio, consentimiento dado): web `39c2519` aprobado y acusado (`review-56df060eea807171`). Avisos no bloqueantes:
+  - R3-002: desde Operaciones se compara el ticket entero porque esa ventana vincula el ticket entero, no una línea.
+  - R3-003: ADMIN y GESTOR pueden leer el margen; si la lectura falla se usa el 5 %.
+  - R3-001 y R3-004: faltan pruebas de los avisos por línea y de los límites exactos (litros y 24 h). Sin hacer.
