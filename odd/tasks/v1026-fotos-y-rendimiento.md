@@ -137,3 +137,9 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - R3-002: desde Operaciones se compara el ticket entero porque esa ventana vincula el ticket entero, no una línea.
   - R3-003: ADMIN y GESTOR pueden leer el margen; si la lectura falla se usa el 5 %.
   - R3-001 y R3-004: faltan pruebas de los avisos por línea y de los límites exactos (litros y 24 h). Sin hacer.
+- **L20 (2026-12-22):** v1.0.26 en la demo por orden del usuario («si , pasalo por las pruebas y lueco con chrome comprueba en la demo»): api `8b2ec63`, web `c25f34c`, pwa `236f5cf`.
+  - Fallo de T17 visto en la demo: el listado no enviaba el importe antes del descuento y el aviso saltaba con la operación correcta. Ahora `OperacionDTO.importeAntesDeDescuento` (`OperacionResumenIT`, rojo y verde). RDD de los dos commits aprobado y acusado.
+  - Pruebas: 628 unitarias, 199 de BD (3 omitidas), regresión web 81, API 46, App 20 (4 omitidas) y 15, admin 29. Recorrido web: 63 bien, 1 omitida y 2 en rojo («NaN €» en Operaciones).
+  - Chrome, con un ticket como el #717: avisa con la del 18/11, cancelar no vincula, la del 27/11 entra sin aviso. Ticket de prueba borrado.
+  - `cotejo-matriz.spec.ts`: cuatro casos esperaban la regla anterior a S13; ahora sus tarjetas tienen un cargo posterior.
+  - **Pendiente, fallo antiguo del lector de Moeve:** en BA72400000722607, 47 líneas «OTRAS COMPRAS» sin importe (46 son «REDUCIDO», IVA 10 %; unos 271 € frente al Excel de Moeve). Además `totalFactura` queda en 54.547,64 € (solo la fila del 21 %) y el PDF dice 54.818,80 €; por eso no salta el aviso de descuadre. Combustible y peajes: 0 diferencias.
