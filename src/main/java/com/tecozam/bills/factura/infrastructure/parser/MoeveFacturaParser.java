@@ -118,9 +118,11 @@ public class MoeveFacturaParser implements FacturaParser {
             "MATRICULA:\\s*(\\S+)\\s*/\\s*PAN:\\s*(\\S+)");
 
     // ── Extracto: línea de operación (Family A) ───────────────────────────────
-    // Detecta cualquier línea que empiece con 8-11 dígitos seguidos de texto de concepto
-    private static final Pattern P_OP_LINE = Pattern.compile(
-            "^(\\d{8,11})\\s+(DIESEL|GASOLINA|G\\.\\s*SIN|OPTIMA|ECOBLUE|LAVADO|GAS).*");
+    // Detecta cualquier línea que empiece con 8-11 dígitos seguidos de texto de
+    // concepto. Sin lista de conceptos: la que había perdía sin avisar los
+    // peajes, "SIN PLOMO", "GNA. SEM PB", "OTRAS COMPRAS" y "ADBLUE" (facturas
+    // reales de enero y febrero de 2026).
+    private static final Pattern P_OP_LINE = Pattern.compile("^(\\d{8,11})\\s+\\p{L}.*");
 
     // ── Extracto: línea de operación (Family B) ───────────────────────────────
     // El establecimiento va primero (sin dígitos iniciales), seguido de fecha
@@ -908,6 +910,9 @@ public class MoeveFacturaParser implements FacturaParser {
 
     private static final int MAX_LINEAS_CONCEPTO_PARTIDO = 3;
 
+    /** Octanaje que cae solo en su línea: "GNA. SEM PB" / "95" / importes. */
+    private static final Pattern P_OCTANAJE = Pattern.compile("9[58]");
+
     /** Línea que solo trae los valores de una operación: kilómetros opcionales y un primer número con decimales. */
     private static final Pattern P_VALORES_OPERACION =
             Pattern.compile("^(?:\\d{1,3}(?:\\.\\d{3})*\\s+)?-?[\\d.]+,\\d+(?:\\s.*)?$");
@@ -929,7 +934,7 @@ public class MoeveFacturaParser implements FacturaParser {
         }
         for (int i = index + 1; i < lines.size() && i <= index + MAX_LINEAS_CONCEPTO_PARTIDO; i++) {
             if (P_VALORES_OPERACION.matcher(lines.get(i)).matches()) return i;
-            if (containsDigit(lines.get(i))) return index;
+            if (containsDigit(lines.get(i)) && !P_OCTANAJE.matcher(lines.get(i)).matches()) return index;
         }
         return index;
     }

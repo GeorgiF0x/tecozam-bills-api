@@ -1035,4 +1035,34 @@ class MoeveFacturaParserTest {
         assertThat(tarjetas.get(0).getOperaciones()).singleElement()
                 .satisfies(op -> assertThat(op.getImporteTotal()).isEqualByComparingTo("4.20"));
     }
+
+    @Test
+    @DisplayName("parseExtracto no pierde operaciones Family A por su concepto: peajes, gasolina, AdBlue y otras compras (facturas reales de enero y febrero de 2026: 439 operaciones perdidas)")
+    void parseExtractoFamilyAReconoceCualquierConcepto() {
+        List<TarjetaResumen> tarjetas = new ArrayList<>();
+        parser.parseExtracto(List.of(
+                "*** MATRICULA/TARJETA 1234ABC *** 708011008022408411 ***",
+                "BIDEGI DURANGO B-ZARAUTZ 2026-01-07", "00:31", "61000111578 AUTOPISTAS", "DE PEAJE", "13,81 13,81",
+                "LOS LLANOS ZAMORA 2026-01-08", "16:33",
+                "11373004973 SIN PLOMO 32,57 *1,504 48,99 DC-EURO/LT 0,145000 4,72 44,27",
+                "A3 BARCELOS (POR/VAL)", "BARCELOS", "2026-02-03", "19:50", "24917009883 GNA. SEM PB", "95",
+                "38,04 *1,743 66,30 D-EURO/LT 0,130000 4,95 61,35",
+                "MARCO DE CANAVESES", "2026-01-28", "12:49", "23325002814 ADBLUE 10,83 0,919 9,95 9,95",
+                "VILA FRANCA DE XIRA", "2026-02-17", "18:04", "06046001210 OUTRAS", "COMPRAS", "NORMAL", "25,95 25,95",
+                "TOTAL MATRICULA/TARJETA 1234ABC, AGRUPADOS LOS CONCEPTOS", "GNA.SEM PB 95 477,55 837,80 62,07 775,73"),
+                tarjetas);
+
+        List<Operacion> ops = tarjetas.get(0).getOperaciones();
+        assertThat(ops).extracting(Operacion::getConceptoOriginal).containsExactly(
+                "AUTOPISTAS DE PEAJE", "SIN PLOMO", "GNA. SEM PB 95", "ADBLUE", "OUTRAS COMPRAS NORMAL");
+        assertThat(ops).extracting(Operacion::getConceptoUnificado).containsExactly(
+                "PEAJE", "GASOLINA", "GASOLINA", "ADBLUE", "OTROS");
+        assertThat(ops).extracting(op -> op.getImporteTotal().toPlainString()).containsExactly(
+                "13.81", "44.27", "61.35", "9.95", "25.95");
+        assertThat(ops).extracting(op -> op.getCantidad() == null ? null : op.getCantidad().toPlainString())
+                .containsExactly(null, "32.57", "38.04", "10.83", null);
+        assertThat(ops.get(0).getFechaHora()).isEqualTo(LocalDateTime.of(2026, 1, 7, 0, 31));
+        assertThat(ops.get(0).getEstablecimiento()).isEqualTo("BIDEGI DURANGO B-ZARAUTZ");
+        assertThat(ops.get(2).getEstablecimiento()).isEqualTo("A3 BARCELOS (POR/VAL) BARCELOS");
+    }
 }
