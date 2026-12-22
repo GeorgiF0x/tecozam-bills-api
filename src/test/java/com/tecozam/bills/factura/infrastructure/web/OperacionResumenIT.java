@@ -114,6 +114,21 @@ class OperacionResumenIT {
         assertThat(diesel.litros()).isEqualByComparingTo("42.50");
     }
 
+    /** S14: sin el importe del surtidor, la web avisaría al vincular a mano la operación correcta (Moeve, -8,80 €). */
+    @Test
+    void elListadoTraeElImporteAntesDelDescuento() throws Exception {
+        Operacion conDescuento = operacionRepository.findWithFiltersEager(null, "PEAJE", null, null, null, marca, null,
+                null, null, null, null, Pageable.unpaged()).getContent().get(0);
+        conDescuento.setImporteTotal(new BigDecimal("76.30"));
+        conDescuento.setDtoTotal(new BigDecimal("-8.80"));
+        em.flush();
+
+        String json = objectMapper.writeValueAsString(operacionController.findAll(0, 50, null, null, null, null, null,
+                marca, null, null, null, null, null).getContent());
+
+        assertThat(json).contains("\"importeAntesDeDescuento\":85.10").containsOnlyOnce("importeAntesDeDescuento");
+    }
+
     @Test
     @WithMockUser(roles = "TRABAJADOR")
     void sinRolDeOficina_noPuede() {

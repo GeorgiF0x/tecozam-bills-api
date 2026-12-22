@@ -16,6 +16,8 @@ public record OperacionDTO(
         BigDecimal precioIvaInc,
         BigDecimal importe,
         BigDecimal importeTotal,
+        // El del surtidor, que es el del ticket; null si no hay descuento
+        BigDecimal importeAntesDeDescuento,
         BigDecimal dtoPorcentaje,
         BigDecimal bonificacion,
         String tarjetaNumero,

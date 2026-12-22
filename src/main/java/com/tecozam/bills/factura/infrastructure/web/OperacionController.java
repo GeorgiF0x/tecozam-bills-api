@@ -142,6 +142,7 @@ public class OperacionController {
                 o.getPrecioIvaInc(),
                 o.getImporte(),
                 o.getImporteTotal(),
+                o.importeAntesDeDescuento(),
                 o.getDtoPorcentaje(),
                 o.getBonificacion(),
                 tarjetaNumero,
