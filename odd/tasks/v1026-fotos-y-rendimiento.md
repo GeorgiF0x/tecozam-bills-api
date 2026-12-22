@@ -44,6 +44,8 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - Aceptación: S3. A los 30 días sigue saltando «Sin cotejar hace más de un mes».
 - **S14. Aviso al vincular a mano.** Propuesta aceptada con «vale»: «un **aviso al vincular a mano** cuando el importe, los litros o la fecha no cuadren. […] No bloquearía, porque a veces la diferencia es legítima, y no tocaría datos existentes.»
   - Aceptación: sale al vincular desde Tickets y desde Operaciones; cancelar no escribe nada; con los datos cuadrados no sale. Supuesto: la fecha avisa a más de 24 h, porque se vincula a mano justo cuando falla la hora.
+- **S15. Lector de facturas de Moeve.** Propuesta: «¿arreglo el lector antes de entregar la v1.0.26 a Diego? […] Solo afectaría a las facturas que se importen a partir de entonces; las ya importadas no se tocan». Usuario: «si arreglalol».
+  - Aceptación: las líneas con el concepto partido entran con su importe; el total suma los bloques «RESUMEN IVA» de todas las páginas; una operación sin importe sale con «—», no con «NaN €».
 - **S7. Mensaje de sesión caducada.** Usuario: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto».
   - Aceptación: solo el mensaje; no se cambia cuándo caduca la sesión.
 
@@ -67,6 +69,7 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T15 | S12, S3 | inline (api): respaldo por Vía-T en el cotejo de peajes | hecho | api `98cf461`, `32ab488`; `CotejoCasosIT`: 4 en rojo y luego verdes |
 | T16 | S13, S3 | inline (api): productos distintos, hora equivocada y repostajes sin factura | hecho | api `98cf461`, `32ab488`; `CotejoCasosIT`: 2 en rojo y luego verdes, más 2 de protección; `observacionHumanaSobreviveAlCotejo` importa ahora una factura posterior (regla 3). `CotejoLineasLitrosIT` y `TicketServiceCreateOcrValidadoIT`: quien pierde la operación prestada queda PENDIENTE si falta su factura. Batería: 628 unitarias y 197 de BD, 0 fallos, 3 omitidos |
 | T17 | S14 | inline (web): `use-avisos-vinculo.ts` y las dos ventanas de vincular | hecho | web `39c2519`; `v1026-aviso-vincular.spec.ts`: 2 en rojo contra la demo, 5 de 5 en verde en local; regresión web 81 de 81 |
+| T18 | S15 | inline (api y web): `MoeveFacturaParser`, formato de importes y `use-avisos-vinculo.ts` | hecho en local, sin subir a la demo | api `6de5bf3`, web `067822a`; 4 pruebas del lector y 1 web, en rojo y luego en verde; 633 unitarias, 199 de BD (3 omitidas) |
 | T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
@@ -143,3 +146,9 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - Chrome, con un ticket como el #717: avisa con la del 18/11, cancelar no vincula, la del 27/11 entra sin aviso. Ticket de prueba borrado.
   - `cotejo-matriz.spec.ts`: cuatro casos esperaban la regla anterior a S13; ahora sus tarjetas tienen un cargo posterior.
   - **Pendiente, fallo antiguo del lector de Moeve:** en BA72400000722607, 47 líneas «OTRAS COMPRAS» sin importe (46 son «REDUCIDO», IVA 10 %; unos 271 € frente al Excel de Moeve). Además `totalFactura` queda en 54.547,64 € (solo la fila del 21 %) y el PDF dice 54.818,80 €; por eso no salta el aviso de descuadre. Combustible y peajes: 0 diferencias.
+- **L21 (2026-12-22):** T18, por orden del usuario («si arreglalol»).
+  - Causa: Moeve parte el concepto en varias líneas y el lector guardaba la operación al leer la primera; el segundo bloque «RESUMEN IVA» (10 % y 4 %) está en otra página y no se leía.
+  - La misma causa afectaba al combustible en el formato antiguo (enero y febrero): «DIESEL» / «OPTIMA» quedaba sin litros ni importe (59 y 57 repostajes en dos facturas). Puede explicar los DIESEL a 0 € de febrero en producción; sin comprobar allí.
+  - Lector anterior y nuevo con 62 facturas reales y de prueba: 12 cambian, ninguna queda con líneas sin importe y las operaciones que ya tenían importe lo conservan (solo cambia el nombre de la estación, que llevaba pegado un trozo del concepto anterior). BA72400000722607: 1001 operaciones y 54.818,05 €, igual que el Excel de Moeve; total 54.818,80 €.
+  - RDD (riesgo medio, consentimiento dado): api `6de5bf3` y web `067822a` aprobados y acusados. Sugerencias sin hacer: limitar el filtro de filas repetidas a bloques distintos y probar el guion en el detalle de la factura.
+  - Sin arreglar: en el formato de enero y febrero hay operaciones que el lector no reconoce y se pierden enteras (la suma queda entre 2.000 y 3.300 € por debajo del total en cuatro facturas; por ejemplo «GNA. SEM PB» / «95»). El aviso de descuadre al importar sí salta.
