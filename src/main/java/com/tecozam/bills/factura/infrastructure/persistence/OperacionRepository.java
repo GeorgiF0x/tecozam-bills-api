@@ -76,14 +76,16 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
      */
     long countByTarjetaResumen_Tarjeta_IdAndConceptoUnificadoNot(Long tarjetaId, String conceptoUnificado);
 
-    // v1.0.26, S9: si ya hay operaciones de este concepto despues de una fecha, su factura esta importada
-    boolean existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjeta(
-            String conceptoUnificado, LocalDateTime despues, String numTarjeta);
-
-    boolean existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjetaEndingWith(
-            String conceptoUnificado, LocalDateTime despues, String ultimos4);
-
-    boolean existsByConceptoUnificadoAndFechaHoraAfter(String conceptoUnificado, LocalDateTime despues);
+    /**
+     * v1.0.26, S9 y S13: cargos (solo peajes, o todo menos peajes) despues de una fecha. Si hay alguno, la
+     * factura de esas fechas esta importada. {@code tarjeta}: numero completo, "%" + ultimos 4, o null para todas.
+     */
+    @Query("SELECT COUNT(o) FROM Operacion o LEFT JOIN o.tarjetaResumen tr WHERE o.fechaHora > :despues " +
+            "AND ((:peajes = true AND o.conceptoUnificado = 'PEAJE') " +
+            "OR (:peajes = false AND (o.conceptoUnificado IS NULL OR o.conceptoUnificado <> 'PEAJE'))) " +
+            "AND (:tarjeta IS NULL OR tr.numTarjeta LIKE :tarjeta)")
+    long countPosteriores(@Param("peajes") boolean peajes, @Param("despues") LocalDateTime despues,
+            @Param("tarjeta") String tarjeta);
 
     @Query("SELECT o FROM Operacion o " +
             "LEFT JOIN FETCH o.tarjetaResumen tr " +
@@ -188,6 +190,26 @@ public interface OperacionRepository extends JpaRepository<Operacion, Long> {
             @Param("hasta") LocalDateTime hasta,
             @Param("litrosMin") BigDecimal litrosMin,
             @Param("litrosMax") BigDecimal litrosMax,
+            @Param("ticketId") Long ticketId
+    );
+
+    /**
+     * Respaldo de los peajes (v1.0.26, S12): peajes con este importe (final o antes del
+     * descuento) cargados en un dispositivo del maestro de Vía-T. Que quede uno solo lo
+     * decide TicketService.
+     */
+    @Query("SELECT o FROM Operacion o WHERE o.fechaHora BETWEEN :desde AND :hasta " +
+            "AND o.conceptoUnificado = 'PEAJE' " +
+            "AND (ABS(o.importeTotal - :importe) <= 0.01 " +
+            "OR ABS(CASE WHEN o.dtoTotal <> 0 AND o.importeTotal > 0 " +
+            "THEN o.importeTotal + ABS(o.dtoTotal) END - :importe) <= 0.01) " +
+            "AND EXISTS (SELECT 1 FROM Viat v WHERE v.codigo = o.tarjetaResumen.numTarjeta) " +
+            "AND o.factura.requiereRevisionManual = false " +
+            "AND " + LIBRE_PARA_EL_TICKET)
+    List<Operacion> findPeajesDeViatParaCotejo(
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta,
+            @Param("importe") BigDecimal importe,
             @Param("ticketId") Long ticketId
     );
 

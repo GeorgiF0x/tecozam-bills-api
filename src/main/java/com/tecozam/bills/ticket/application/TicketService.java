@@ -420,6 +420,7 @@ public class TicketService {
                 case "COTEJADO" -> cotejados++;
                 case "MULTIPLE" -> multiples++;
                 case "SIN_COINCIDENCIA" -> sinCoincidencia++;
+                case "PENDIENTE" -> { } // sigue esperando su factura
                 default -> incidencias++;
             }
             aGuardar.add(ticket);
@@ -434,7 +435,7 @@ public class TicketService {
                 // Resuelto a mano sin operacion («pagado en efectivo»): no se reabre; solo cambia si aparece su operacion
                 continue;
             }
-            if (esperaSuFacturaDePeajes(ticket)) {
+            if (esperaSuFactura(ticket)) {
                 continue; // sigue PENDIENTE: «Operación no existe» seria falso mientras falte su factura
             }
             if (sinOperacion(ticket, gestorDefault)) {
@@ -489,11 +490,12 @@ public class TicketService {
     private boolean sinOperacion(Ticket ticket, Usuario responsable) {
         LocalDateTime desde = ticket.getFechaHora().minusHours(24);
         LocalDateTime hasta = ticket.getFechaHora().plusHours(24);
-        if (!buscarCandidatas(ticket, ticket.getImporteTotal(), desde, hasta).isEmpty()) {
+        Objetivo objetivo = Objetivo.delTicket(ticket);
+        if (!buscarCandidatas(ticket, objetivo, desde, hasta).isEmpty()) {
             ticket.setEstadoCotejo("SIN_COINCIDENCIA");
             return false;
         }
-        boolean soloAnuladas = !buscarPorNiveles(ticket, ticket.getImporteTotal(), desde, hasta, lista -> lista).isEmpty();
+        boolean soloAnuladas = !buscarPorNiveles(ticket, objetivo, desde, hasta, lista -> lista).isEmpty();
         abrirIncidenciaAutomatica(ticket, "OPERACION_NO_EXISTE", soloAnuladas
                 ? "en ±24h la factura solo tiene cargos anulados o anulaciones, ningún cargo real"
                 : esPeaje(ticket)
@@ -507,27 +509,16 @@ public class TicketService {
     }
 
     /**
-     * v1.0.26, S9: los peajes llegan en facturas aparte que a veces se importan mas tarde (en noviembre
-     * de 2026 faltaban tres de Moeve). Mientras su tarjeta no tenga ningun peaje despues de la ventana
-     * de ±24 h, su factura de peajes no esta y no se puede decir que la operacion no existe.
+     * v1.0.26, S9 y S13: mientras la tarjeta no tenga cargos despues de la ventana de ±24 h, su
+     * factura no esta importada y no se puede decir que la operacion no existe. Peajes y repostajes
+     * se miran por separado: suelen venir en facturas distintas.
      */
-    private boolean esperaSuFacturaDePeajes(Ticket ticket) {
-        if (!esPeaje(ticket)) {
-            return false;
-        }
-        String peaje = ConceptoUnificado.PEAJE.name();
-        LocalDateTime despues = ticket.getFechaHora().plusHours(24);
+    private boolean esperaSuFactura(Ticket ticket) {
         String numero = ticket.getTarjeta() != null ? ticket.getTarjeta().getNumeroTarjeta() : null;
-        if (numero != null && !numero.isBlank()) {
-            return !operacionRepository.existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjeta(
-                    peaje, despues, numero.trim());
-        }
         String ultimos4 = ticket.getNumTarjeta4ultimos();
-        if (ultimos4 != null && !ultimos4.isBlank()) {
-            return !operacionRepository.existsByConceptoUnificadoAndFechaHoraAfterAndTarjetaResumen_NumTarjetaEndingWith(
-                    peaje, despues, ultimos4.trim());
-        }
-        return !operacionRepository.existsByConceptoUnificadoAndFechaHoraAfter(peaje, despues);
+        String tarjeta = numero != null && !numero.isBlank() ? numero.trim()
+                : ultimos4 != null && !ultimos4.isBlank() ? "%" + ultimos4.trim() : null;
+        return operacionRepository.countPosteriores(esPeaje(ticket), ticket.getFechaHora().plusHours(24), tarjeta) == 0;
     }
 
     /** Un TARJETA_DISTINTA soltado y la operacion que tenia por litros. */
@@ -582,7 +573,11 @@ public class TicketService {
             limpiarIncidenciaAutomatica(ticket);
         } else if (resultado == Resultado.SIN_CANDIDATAS) {
             limpiarIncidenciaAutomatica(ticket);
-            sinOperacion(ticket, responsable);
+            if (esperaSuFactura(ticket)) {
+                ticket.setEstadoCotejo("PENDIENTE"); // perdio el cargo de la otra tarjeta y su factura aun no esta
+            } else {
+                sinOperacion(ticket, responsable);
+            }
         } else if ("COTEJADO".equals(ticket.getEstadoCotejo())) {
             limpiarIncidenciaAutomatica(ticket);
         }
@@ -848,7 +843,8 @@ public class TicketService {
     /**
      * Busca la operacion del ticket en ±2 h y, si la encuentra, lo vincula y decide COTEJADO o INCIDENCIA.
      * Un ticket de varias lineas se coteja linea a linea (v1.0.24, S5). Con {@code porLitros}, solo el
-     * respaldo de S2: la de cualquier tarjeta con los mismos litros, y entonces nunca queda COTEJADO.
+     * respaldo de S2: la de cualquier tarjeta con los mismos litros (en un peaje, la de un Vía-T, S12 de
+     * la v1.0.26), y entonces nunca queda COTEJADO.
      * MULTIPLE y SIN_CANDIDATAS no tocan el ticket.
      */
     private Resultado cotejar(Ticket ticket, Usuario responsable, int margenPct, boolean porLitros) {
@@ -857,7 +853,14 @@ public class TicketService {
         }
         Objetivo objetivo = Objetivo.delTicket(ticket);
         if (porLitros) {
-            List<Operacion> deOtraTarjeta = buscarPorLitros(ticket, objetivo);
+            Operacion aOtraHora = buscarAOtraHora(ticket, objetivo);
+            if (aOtraHora != null) {
+                ticket.setOperacionCotejada(aOtraHora);
+                abrirIncidenciaAutomatica(ticket, "FECHA_INCORRECTA",
+                        describeDiscrepancia("FECHA_INCORRECTA", objetivo, aOtraHora, margenPct), responsable);
+                return Resultado.ENLAZADO;
+            }
+            List<Operacion> deOtraTarjeta = buscarEnOtraTarjeta(ticket, objetivo);
             if (deOtraTarjeta.size() != 1) {
                 return Resultado.SIN_CANDIDATAS; // varias: no se sabe cual es, como hasta ahora
             }
@@ -866,7 +869,7 @@ public class TicketService {
                     describeTarjetaDistinta(ticket, objetivo, deOtraTarjeta.get(0), margenPct), responsable);
             return Resultado.ENLAZADO;
         }
-        List<Operacion> candidatas = buscarCandidatas(ticket, ticket.getImporteTotal(),
+        List<Operacion> candidatas = buscarCandidatas(ticket, objetivo,
                 ticket.getFechaHora().minusHours(2), ticket.getFechaHora().plusHours(2));
         if (candidatas.isEmpty()) {
             return Resultado.SIN_CANDIDATAS;
@@ -900,8 +903,8 @@ public class TicketService {
         for (int i : ordenPrincipalPrimero(lineas)) {
             Objetivo objetivo = Objetivo.deLinea(lineas.get(i), ticket);
             List<Operacion> candidatas = (porLitros
-                    ? buscarPorLitros(ticket, objetivo)
-                    : buscarCandidatas(ticket, objetivo.importe(),
+                    ? buscarEnOtraTarjeta(ticket, objetivo)
+                    : buscarCandidatas(ticket, objetivo,
                             objetivo.fechaHora().minusHours(2), objetivo.fechaHora().plusHours(2)))
                     .stream().filter(op -> !usadas.contains(op) && compatibles(objetivo, op)).toList();
             Operacion elegida = porLitros
@@ -986,7 +989,7 @@ public class TicketService {
             return null;
         }
         Objetivo total = Objetivo.delTicket(ticket);
-        List<Operacion> cuadran = buscarCandidatas(ticket, total.importe(),
+        List<Operacion> cuadran = buscarCandidatas(ticket, total,
                 total.fechaHora().minusHours(2), total.fechaHora().plusHours(2)).stream()
                 .filter(op -> FamiliaProducto.deConcepto(op.getConceptoUnificado()) == familia
                         && detectarDiscrepancia(total, op, margenPct) == null)
@@ -1034,6 +1037,42 @@ public class TicketService {
     }
 
     /**
+     * v1.0.26, S13: la hora del ticket esta mal (caso #560, 06:59 frente a 09:38), pero su tarjeta tiene en
+     * ±24 h un unico cargo con los mismos litros y el mismo importe. null si no hay ninguno o hay varios.
+     */
+    private Operacion buscarAOtraHora(Ticket ticket, Objetivo objetivo) {
+        if (ticket.getResueltoEn() != null || ticket.getTarjeta() == null || objetivo.litros() == null
+                || objetivo.litros().signum() <= 0) {
+            return null;
+        }
+        List<Operacion> iguales = buscarCandidatas(ticket, objetivo,
+                objetivo.fechaHora().minusHours(24), objetivo.fechaHora().plusHours(24)).stream()
+                .filter(op -> mismosLitros(op, objetivo.litros()) && diffImporte(op, objetivo).compareTo(MARGEN_IMPORTE) < 0)
+                .toList();
+        return iguales.size() == 1 ? iguales.get(0) : null;
+    }
+
+    private List<Operacion> buscarEnOtraTarjeta(Ticket ticket, Objetivo objetivo) {
+        return esPeaje(ticket) ? buscarPeajeDeViat(ticket, objetivo) : buscarPorLitros(ticket, objetivo);
+    }
+
+    /** Con ±15 min, el 90 % de los cargos de Vía-T de noviembre de 2026 no tiene otro igual; con ±2 h, el 74 %. */
+    private static final int MINUTOS_VIAT = 15;
+
+    /**
+     * v1.0.26, S12: el operario elige su tarjeta de combustible, pero el peaje lo paga el Vía-T
+     * del vehiculo. Mismo importe y ±15 min; solo vale si queda uno.
+     */
+    private List<Operacion> buscarPeajeDeViat(Ticket ticket, Objetivo objetivo) {
+        if (ticket.getResueltoEn() != null || objetivo.importe() == null || objetivo.importe().signum() <= 0) {
+            return List.of();
+        }
+        return sinAnulaciones(operacionRepository.findPeajesDeViatParaCotejo(
+                objetivo.fechaHora().minusMinutes(MINUTOS_VIAT), objetivo.fechaHora().plusMinutes(MINUTOS_VIAT),
+                objetivo.importe(), ticket.getId()));
+    }
+
+    /**
      * v1.0.24, S2, respaldo: la tarjeta del ticket no tiene nada en ±2 h (el operario
      * eligio otra, caso #537) o el ticket no tiene tarjeta. Operaciones de combustible
      * de cualquier tarjeta con los mismos litros (±0,02 L); solo vale si queda una.
@@ -1061,6 +1100,12 @@ public class TicketService {
         String elegida = ticket.getTarjeta() != null ? ultimos4(ticket.getTarjeta().getNumeroTarjeta())
                 : ultimos4(ticket.getNumTarjeta4ultimos());
         String deLaFactura = op.getTarjetaResumen() != null ? ultimos4(op.getTarjetaResumen().getNumTarjeta()) : null;
+        if (esPeaje(ticket)) {
+            return String.format("Pagado con Vía-T: %s, pero la factura carga un peaje igual (%.2f€, %tH:%<tM) "
+                            + "en el Vía-T acabado en %s; confírmalo si es el suyo",
+                    elegida != null ? "el peaje no está en la tarjeta acabada en " + elegida : "el ticket no tiene tarjeta",
+                    objetivo.importe(), op.getFechaHora(), deLaFactura != null ? deLaFactura : "?");
+        }
         String texto = String.format("Tarjeta distinta: %s, pero la factura carga esta operación (mismos litros: %.2f L) "
                         + "en la tarjeta acabada en %s",
                 elegida != null ? "el operario eligió la tarjeta acabada en " + elegida : "el ticket no tiene tarjeta",
@@ -1130,10 +1175,25 @@ public class TicketService {
      * conocida). Se reutiliza tanto para la busqueda estricta (+-2h) como para
      * la ampliada (+-24h) para que ambas respeten la misma prioridad de señal.
      * Con varias candidatas por ultimos 4, desempata {@link #elegirMejorCandidata}.
-     * {@code importe} es el del ticket o, al cotejar por lineas, el de la linea.
+     * {@code objetivo} es el ticket o, al cotejar por lineas, la linea.
      */
-    private List<Operacion> buscarCandidatas(Ticket ticket, BigDecimal importe, LocalDateTime desde, LocalDateTime hasta) {
-        return buscarPorNiveles(ticket, importe, desde, hasta, this::sinAnulaciones);
+    private List<Operacion> buscarCandidatas(Ticket ticket, Objetivo objetivo, LocalDateTime desde, LocalDateTime hasta) {
+        return buscarPorNiveles(ticket, objetivo, desde, hasta, this::sinAnulaciones);
+    }
+
+    /**
+     * El cargo de otro producto en la misma franja no es el del ticket (S12 y S13: un peaje con el repostaje,
+     * o una gasolina con el lavado, caso #560), salvo que cuadren el importe o los litros: entonces lo que
+     * esta mal leido es el producto y se coteja como siempre.
+     */
+    private List<Operacion> sinProductosAjenos(Ticket ticket, Objetivo objetivo, List<Operacion> candidatas) {
+        return candidatas.stream()
+                .filter(op -> (esPeaje(ticket)
+                                ? op.getConceptoUnificado() == null || ConceptoUnificado.PEAJE.name().equals(op.getConceptoUnificado())
+                                : compatibles(objetivo, op))
+                        || mismosLitros(op, objetivo.litros())
+                        || diffImporte(op, objetivo).compareTo(MARGEN_IMPORTE) < 0)
+                .toList();
     }
 
     /**
@@ -1161,8 +1221,10 @@ public class TicketService {
     }
 
     /** Busqueda por niveles de señal; {@code filtro} se aplica a cada nivel antes de decidir si pasar al siguiente. */
-    private List<Operacion> buscarPorNiveles(Ticket ticket, BigDecimal importe, LocalDateTime desde, LocalDateTime hasta,
-            java.util.function.UnaryOperator<List<Operacion>> filtro) {
+    private List<Operacion> buscarPorNiveles(Ticket ticket, Objetivo objetivo, LocalDateTime desde, LocalDateTime hasta,
+            java.util.function.UnaryOperator<List<Operacion>> filtroNivel) {
+        java.util.function.UnaryOperator<List<Operacion>> filtro =
+                lista -> filtroNivel.apply(sinProductosAjenos(ticket, objetivo, lista));
         Tarjeta tarjeta = ticket.getTarjeta();
         String numTarjetaCompleto = tarjeta != null ? tarjeta.getNumeroTarjeta() : null;
         if (numTarjetaCompleto != null && !numTarjetaCompleto.isBlank()) {
@@ -1185,7 +1247,7 @@ public class TicketService {
         if (ticket.getNumTarjeta4ultimos() != null && !ticket.getNumTarjeta4ultimos().isBlank()) {
             return filtro.apply(operacionRepository.findParaCotejoConTarjeta(desde, hasta, ticket.getNumTarjeta4ultimos(), ticket.getId()));
         }
-        return filtro.apply(operacionRepository.findParaCotejo(desde, hasta, importe, ticket.getId()));
+        return filtro.apply(operacionRepository.findParaCotejo(desde, hasta, objetivo.importe(), ticket.getId()));
     }
 
     private boolean esDeLaTarjeta(Operacion op, Tarjeta tarjeta) {

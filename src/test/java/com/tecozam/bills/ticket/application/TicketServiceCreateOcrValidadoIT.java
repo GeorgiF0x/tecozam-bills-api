@@ -446,7 +446,9 @@ class TicketServiceCreateOcrValidadoIT {
         assertThat(resultado.estadoCotejo()).isEqualTo("COTEJADO");
         assertThat(resultado.operacionCotejadaId()).isEqualTo(op.getId());
         assertThat(otro.getOperacionCotejada()).isNull();
-        assertThat(otro.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
+        // Su tarjeta no tiene cargos posteriores: su factura aun no esta (v1.0.26, S13)
+        assertThat(otro.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(otro.getTipoIncidencia()).isNull();
     }
 
     /**

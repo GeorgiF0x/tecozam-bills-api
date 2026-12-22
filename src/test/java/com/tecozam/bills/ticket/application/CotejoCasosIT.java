@@ -18,6 +18,8 @@ import com.tecozam.bills.tarjeta.domain.Tarjeta;
 import com.tecozam.bills.tarjeta.infrastructure.persistence.TarjetaRepository;
 import com.tecozam.bills.ticket.domain.Ticket;
 import com.tecozam.bills.ticket.infrastructure.persistence.TicketRepository;
+import com.tecozam.bills.viat.domain.Viat;
+import com.tecozam.bills.viat.infrastructure.persistence.ViatRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +63,7 @@ class CotejoCasosIT {
     @Autowired private ProveedorRepository proveedorRepository;
     @Autowired private TarjetaRepository tarjetaRepository;
     @Autowired private TicketRepository ticketRepository;
+    @Autowired private ViatRepository viatRepository;
 
     @MockitoBean private FacturaParserFactory parserFactory;
     @MockitoBean private ConfiguracionImportService configuracionImportService;
@@ -70,6 +73,7 @@ class CotejoCasosIT {
     private final List<Long> tickets = new ArrayList<>();
     private final List<Long> facturas = new ArrayList<>();
     private final List<String> numerosTarjeta = new ArrayList<>();
+    private final List<Long> viats = new ArrayList<>();
 
     @BeforeEach
     void preparar() {
@@ -81,6 +85,7 @@ class CotejoCasosIT {
     void limpiar() {
         tickets.forEach(ticketRepository::deleteById);
         facturas.forEach(facturaRepository::deleteById);
+        viats.forEach(viatRepository::deleteById);
         numerosTarjeta.forEach(n -> tarjetaRepository.findByNumeroTarjeta(n).ifPresent(tarjetaRepository::delete));
     }
 
@@ -91,6 +96,7 @@ class CotejoCasosIT {
     void observacionHumanaSobreviveAlCotejo() throws Exception {
         LocalDateTime f = LocalDateTime.of(2033, 1, 10, 9, 0);
         Ticket t = ticket(f, "41.11", null, "PENDIENTE", "vehículo prestado");
+        importar(null, op(f.plusDays(3), "9.99", null, null)); // la factura de esas fechas ya esta importada
 
         ticketService.cotejarPendientes();
 
@@ -147,6 +153,166 @@ class CotejoCasosIT {
         assertThat(r.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
         assertThat(r.getObservaciones()).isEqualTo(
                 "Auto-detectado: no se encontró el peaje en ±24h: puede faltar la factura de peajes de esas fechas o haberse pagado con un Vía-T");
+    }
+
+    // ── v1.0.26, S12: peajes pagados con Vía-T ──
+
+    @Test
+    @DisplayName("un peaje que no está en su tarjeta y cuadra con un único cargo de Vía-T se vincula como propuesta, sin darlo por cotejado; si luego llega el de su tarjeta, gana el suyo")
+    void peajeConViaT_sePropone_yLoRecuperaSuTarjeta() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 11, 3, 10, 29);
+        String numero = numeroNuevo();
+        Ticket t = peaje(f, "2.45", tarjeta(numero));
+        String viat = viatNuevo();
+
+        Long factura = importar(viat, peajeOp(f.plusMinutes(6), "2.45"), peajeOp(f.plusMinutes(8), "2.50"),
+                peajeOp(f.plusMinutes(40), "2.45"));
+
+        Ticket r = recargar(t);
+        assertThat(r.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(r.getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+        assertThat(r.getOperacionCotejada().getId()).isEqualTo(operacionesPorHora(factura).get(0).getId());
+        assertThat(r.getObservaciones()).startsWith("Auto-detectado: Pagado con Vía-T")
+                .contains(numero.substring(numero.length() - 4)).contains(viat.substring(viat.length() - 4));
+
+        Long suya = importar(numero, peajeOp(f.plusMinutes(2), "2.45"));
+
+        Ticket cotejado = recargar(t);
+        assertThat(cotejado.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(cotejado.getTipoIncidencia()).isNull();
+        assertThat(cotejado.getObservaciones()).isNull();
+        assertThat(cotejado.getOperacionCotejada().getId()).isEqualTo(operacionUnica(suya).getId());
+    }
+
+    @Test
+    @DisplayName("con dos cargos de Vía-T iguales, con uno a más de 15 min o con uno de una tarjeta que no es Vía-T, el peaje se queda como estaba")
+    void peajeSinUnUnicoCargoDeViaT_sigueIgual() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 11, 5, 10, 29);
+        Ticket unico = peaje(f, "2.45", tarjeta(numeroNuevo()));
+        Ticket lejos = peaje(f.plusHours(4), "3.15", tarjeta(numeroNuevo()));
+        Ticket otraTarjeta = peaje(f.plusHours(8), "4.05", tarjeta(numeroNuevo()));
+
+        importar(viatNuevo(), peajeOp(f.plusMinutes(3), "2.45"), peajeOp(f.plusHours(4).plusMinutes(16), "3.15"));
+        importar(numeroNuevo(), peajeOp(f.plusHours(8), "4.05"));
+        Ticket dos = peaje(f.plusDays(1), "5.55", tarjeta(numeroNuevo()));
+        importar(viatNuevo(), peajeOp(f.plusDays(1).minusMinutes(5), "5.55"), peajeOp(f.plusDays(1).plusMinutes(5), "5.55"));
+
+        assertThat(recargar(unico).getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+        for (Ticket t : List.of(lejos, otraTarjeta, dos)) {
+            Ticket r = recargar(t);
+            assertThat(r.getEstadoCotejo()).isEqualTo("PENDIENTE");
+            assertThat(r.getOperacionCotejada()).isNull();
+            assertThat(r.getTipoIncidencia()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("un repostaje de su tarjeta en la misma franja no se confunde con el peaje: se propone el Vía-T")
+    void peajeConRepostajeDeSuTarjetaCerca_proponeElViaT() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 11, 9, 10, 29);
+        String numero = numeroNuevo();
+        Tarjeta tarjeta = tarjeta(numero);
+        Long factura = importar(viatNuevo(), peajeOp(f.plusMinutes(6), "2.45"));
+        importar(numero, op(f.plusMinutes(50), "64.16", null, "41.15"));
+        Ticket t = peaje(f, "2.45", tarjeta);
+
+        ticketService.cotejarPendientes();
+
+        Ticket r = recargar(t);
+        assertThat(r.getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+        assertThat(r.getOperacionCotejada().getId()).isEqualTo(operacionUnica(factura).getId());
+    }
+
+    @Test
+    @DisplayName("si su cargo de Vía-T deja de valer y aún falta su factura de peajes, vuelve a PENDIENTE, no a «Operación no existe»")
+    void peajeQuePierdeElViaT_vuelveAPendiente() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 11, 12, 10, 29);
+        Ticket t = peaje(f, "2.45", tarjeta(numeroNuevo()));
+        String viat = viatNuevo();
+        importar(viat, peajeOp(f.plusMinutes(6), "2.45"));
+        assertThat(recargar(t).getTipoIncidencia()).isEqualTo("TARJETA_DISTINTA");
+
+        importar(viat, peajeOp(f.plusMinutes(4), "2.45")); // ahora hay dos: ya no se sabe cual es
+        Ticket r = recargar(t);
+
+        assertThat(r.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(r.getTipoIncidencia()).isNull();
+        assertThat(r.getObservaciones()).isNull();
+        assertThat(r.getOperacionCotejada()).isNull();
+    }
+
+    // ── v1.0.26, S13: productos distintos, hora equivocada y repostajes sin factura ──
+
+    @Test
+    @DisplayName("caso real #560: la gasolina no se queda con el lavado que cae en ±2 h; si su cargo (misma tarjeta, litros e importe) está a otra hora, se propone como «Fecha incorrecta», y el lavado casa con el suyo")
+    void gasolinaConLaHoraMal_noSeQuedaConElLavado() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 12, 5, 6, 59);
+        String numero = numeroNuevo();
+        Tarjeta tarjeta = tarjeta(numero);
+        Ticket gasolina = repostaje(f, "32.47", "20.63", tarjeta, "Gasolina Sin Plomo 95");
+        Ticket lavado = repostaje(f.plusMinutes(117), "4.95", "1.00", tarjeta, "Lavado/Engrase");
+        Operacion cargoLavado = op(f.plusMinutes(116), "4.95", null, null);
+        cargoLavado.setConceptoUnificado("LAVADO");
+        Operacion cargoGasolina = op(f.plusMinutes(159), "30.41", "-2.06", "20.63");
+        cargoGasolina.setConceptoUnificado("GASOLINA");
+
+        List<Operacion> ops = operacionesPorHora(importar(numero, cargoLavado, cargoGasolina));
+
+        Ticket g = recargar(gasolina);
+        assertThat(g.getOperacionCotejada().getId()).isEqualTo(ops.get(1).getId());
+        assertThat(g.getEstadoCotejo()).isEqualTo("INCIDENCIA");
+        assertThat(g.getTipoIncidencia()).isEqualTo("FECHA_INCORRECTA");
+        assertThat(g.getObservaciones()).startsWith("Auto-detectado: Fecha ticket");
+        Ticket l = recargar(lavado);
+        assertThat(l.getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(l.getOperacionCotejada().getId()).isEqualTo(ops.get(0).getId());
+    }
+
+    @Test
+    @DisplayName("si el importe cuadra, un producto mal leído no impide cotejar: diésel en el ticket y gasolina en la factura")
+    void productoMalLeidoConImporteIgual_seCoteja() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 12, 8, 9, 0);
+        String numero = numeroNuevo();
+        Ticket t = repostaje(f, "50.00", null, tarjeta(numero), "Diesel");
+        Operacion o = op(f.plusMinutes(1), "50.00", null, "30.00");
+        o.setConceptoUnificado("GASOLINA");
+
+        importar(numero, o);
+
+        assertThat(recargar(t).getEstadoCotejo()).isEqualTo("COTEJADO");
+    }
+
+    @Test
+    @DisplayName("a otra hora no se propone nada si los litros cuadran pero el importe no")
+    void otraHoraConOtroImporte_noSePropone() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 12, 11, 7, 0);
+        String numero = numeroNuevo();
+        Ticket t = repostaje(f, "60.00", "40.00", tarjeta(numero), "Diesel");
+
+        importar(numero, op(f.plusHours(5), "66.00", null, "40.00"), op(f.plusDays(3), "10.00", null, "6.00"));
+
+        Ticket r = recargar(t);
+        assertThat(r.getOperacionCotejada()).isNull();
+        assertThat(r.getEstadoCotejo()).isEqualTo("SIN_COINCIDENCIA");
+    }
+
+    @Test
+    @DisplayName("un repostaje cuya tarjeta no tiene cargos posteriores (falta su factura) sigue PENDIENTE aunque haya peajes; con un repostaje posterior sí abre «Operación no existe»")
+    void repostajeSinSuFactura_siguePendiente() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 12, 15, 9, 0);
+        String numero = numeroNuevo();
+        Ticket t = repostaje(f, "70.00", "41.00", tarjeta(numero), "Diesel");
+        importar(numero, peajeOp(f.plusDays(2), "2.45"));
+
+        ticketService.cotejarPendientes();
+
+        Ticket pendiente = recargar(t);
+        assertThat(pendiente.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(pendiente.getTipoIncidencia()).isNull();
+
+        importar(numero, op(f.plusDays(3), "55.00", null, "33.00"));
+
+        assertThat(recargar(t).getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
     }
 
     // ── Reevaluacion de PRECIO_NO_CONCUERDA ──
@@ -384,6 +550,24 @@ class CotejoCasosIT {
         Ticket t = ticketRepository.save(Ticket.builder().origen("OCR_VALIDADO").estacion("Autopista Vasco-Aragonesa")
                 .tipoGasto("PEAJE").fechaHora(f).importeTotal(new BigDecimal(importe)).tarjeta(tarjeta)
                 .estadoCotejo("PENDIENTE").build());
+        tickets.add(t.getId());
+        return t;
+    }
+
+    private Tarjeta tarjeta(String numero) {
+        return tarjetaRepository.save(Tarjeta.builder().numeroTarjeta(numero).proveedor(repsol).build());
+    }
+
+    private String viatNuevo() {
+        String numero = numeroNuevo();
+        viats.add(viatRepository.save(Viat.builder().codigo(numero).build()).getId());
+        return numero;
+    }
+
+    private Ticket repostaje(LocalDateTime f, String importe, String litros, Tarjeta tarjeta, String producto) {
+        Ticket t = ticketRepository.save(Ticket.builder().origen("OCR_VALIDADO").estacion("TEST COTEJO").producto(producto)
+                .fechaHora(f).importeTotal(new BigDecimal(importe)).litros(litros != null ? new BigDecimal(litros) : null)
+                .tarjeta(tarjeta).estadoCotejo("PENDIENTE").build());
         tickets.add(t.getId());
         return t;
     }

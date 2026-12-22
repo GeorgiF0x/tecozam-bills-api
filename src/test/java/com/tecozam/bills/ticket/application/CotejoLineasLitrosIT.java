@@ -233,8 +233,9 @@ class CotejoLineasLitrosIT {
         assertThat(suyo.getEstadoCotejo()).isEqualTo("COTEJADO");
         assertThat(suyo.getOperacionCotejada().getId()).isEqualTo(op.getId());
         assertThat(otro.getOperacionCotejada()).isNull();
-        assertThat(otro.getEstadoCotejo()).isEqualTo("INCIDENCIA");
-        assertThat(otro.getTipoIncidencia()).isEqualTo("OPERACION_NO_EXISTE");
+        // Su tarjeta no tiene cargos posteriores: su factura aun no esta (v1.0.26, S13)
+        assertThat(otro.getEstadoCotejo()).isEqualTo("PENDIENTE");
+        assertThat(otro.getTipoIncidencia()).isNull();
     }
 
     @Test

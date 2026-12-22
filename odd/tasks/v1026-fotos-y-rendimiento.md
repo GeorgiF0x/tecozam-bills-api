@@ -33,6 +33,15 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - Se mantiene la búsqueda general. Se añaden Proveedor, Tarjeta, Fecha desde, Fecha hasta e Importe, combinables y resueltos en el servidor con los parámetros que ya existen, más «Limpiar filtros».
 - **S11. Buscador y filtros en Préstamos.** Usuario: «hay que agregar buscador y filtos a prestamos».
   - Buscador (trabajador, recurso, centro de coste) y filtros por Estado y Recurso, en el navegador.
+- **S12. Peajes pagados con Vía-T.** Usuario: «pero todo esto como resuelve el problema que nos plantea el departamento , que esque les falla al cotejar VIAT T?». Propuesta aceptada con «vale , si»: «Si un ticket de peaje no aparece en su tarjeta, buscarlo entre los cargos de Vía-T por hora e importe: - Si hay uno solo que cuadra: se vincula, pero como propuesta («Pagado con Vía-T») para que el gestor lo confirme. No se da por cotejado solo. - Si hay varios o ninguno: se queda como ahora.»
+  - Regla concreta: mismo importe (±0,01 €) y ±15 min, solo en números del maestro de Vía-T. Usa la incidencia `TARJETA_DISTINTA`, así que se reintenta y se suelta como ella.
+  - Un repostaje de la propia tarjeta con otro importe no cuenta como «aparece en su tarjeta».
+  - Aceptación: S3 (sin migraciones ni cambios en incidencias puestas o resueltas por una persona).
+- **S13. Vínculos equivocados y falsas incidencias en repostajes.** Propuesta aceptada con «si»:
+  1. «**No vincular productos distintos**: una gasolina nunca se quedaría con un lavado.» Salvo que cuadren el importe (0,10 €) o los litros: ahí lo mal leído es el producto.
+  2. «**Si la hora no cuadra pero la tarjeta, los litros y el importe son idénticos**, buscar en ±24 h y proponerlo como «Fecha incorrecta» para que lo confirme el gestor.» Solo tickets de una línea y si queda una única operación.
+  3. «**Repostajes sin factura del mes en «Pendiente»**, igual que los peajes.» Misma regla que S9: su tarjeta no tiene ningún cargo que no sea peaje posterior a ±24 h.
+  - Aceptación: S3. A los 30 días sigue saltando «Sin cotejar hace más de un mes».
 - **S7. Mensaje de sesión caducada.** Usuario: «lo de la sesion que se cierra  por ahora no me parece malo perse , como mucho podriamos dar un mensaje ams concreto».
   - Aceptación: solo el mensaje; no se cambia cuándo caduca la sesión.
 
@@ -53,6 +62,8 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
 | T12 | S9, S3 | inline (api): el cotejo deja PENDIENTE el peaje sin peajes posteriores de su tarjeta; texto nuevo | hecho | api `faff9dc`; `CotejoCasosIT`: 2 en rojo y luego verdes; también pasan `TicketServiceTest` y `CotejoLineasLitrosIT` |
 | T13 | S10 | inline (web): filtros individuales en Operaciones | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había filtros) y luego verde; regresión web 76/76 |
 | T14 | S11 | inline (web): buscador y filtros en Préstamos | hecho | web `b39635a`; `v1026-filtros.spec.ts`: rojo (no había buscador) y luego verde |
+| T15 | S12, S3 | inline (api): respaldo por Vía-T en el cotejo de peajes | hecho | `CotejoCasosIT`: 4 en rojo y luego verdes |
+| T16 | S13, S3 | inline (api): productos distintos, hora equivocada y repostajes sin factura | hecho | `CotejoCasosIT`: 2 en rojo y luego verdes, más 2 de protección; `observacionHumanaSobreviveAlCotejo` importa ahora una factura posterior (regla 3). `CotejoLineasLitrosIT` y `TicketServiceCreateOcrValidadoIT`: quien pierde la operación prestada queda PENDIENTE si falta su factura. Batería: 628 unitarias y 197 de BD, 0 fallos, 3 omitidos |
 | T9 | S7 | inline (web): texto más concreto en el aviso de sesión caducada del login | hecho | web `8047b26`; `v1026.spec.ts` S7: rojo contra la demo (texto antiguo), verde en local 3 de 3 |
 
 ## Log
@@ -103,3 +114,11 @@ Rama: `feat/v1026-fotos-rendimiento` (api y web). Entrega: ask-on-risk. Tests: J
   - Versión 1.0.26 en local, sin subir: api `8561ff1`, web `b6f17b5`, pwa `236f5cf`.
   - Guía `GUIAS/GUIA-ACTUALIZACION-2026-12-21.pdf` (5 páginas, TBM-2026-028; backend antes del Sync fork) y `GUIAS/NOVEDADES-2026-12-21.pdf` (3 páginas). Fuentes en `GUIAS/fuentes/*-2026-12-21.html`; generadas con Chromium sin desbordes.
   - Mensajes en `MAILS/MAIL-ENTREGA-v1.0.26.txt`.
+- **L15 (2026-12-22):** el usuario pide que la v1.0.26 resuelva el cotejo de los Vía-T (S12, T15).
+  - Medición con los 483 cargos de Vía-T de noviembre: con el mismo importe, el cargo es único en el 90 % de los casos a ±15 min, 86 % a ±30 y 74 % a ±120. Por eso el margen es de ±15 min.
+  - Límite conocido: los tickets del 3/11 y del 26/11 que mandó el departamento no cuadran con ningún cargo de Vía-T; siguen como estaban.
+- **L16 (2026-12-22):** revisión de las 30 incidencias de producción con capturas del usuario.
+  - 24 son de diciembre, sin ninguna factura de diciembre importada. De las 6 anteriores, 5 tienen su operación en la factura.
+  - #560 (gasolina, 23/11 06:59; cargo a las 09:38) se vinculó al lavado de las 08:55, y #561 (el lavado) se quedó con la gasolina.
+  - #872 (Valdevilla, 18/11 18:34) no casó con la operación 55000, que es de las 18:33 y tiene la misma tarjeta, litros e importe. Causa sin confirmar; posible ticket duplicado.
+  - El usuario responde «si» a los tres cambios de S13 junto con el Vía-T.
