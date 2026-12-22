@@ -1224,7 +1224,7 @@ public class TicketService {
     private List<Operacion> buscarPorNiveles(Ticket ticket, Objetivo objetivo, LocalDateTime desde, LocalDateTime hasta,
             java.util.function.UnaryOperator<List<Operacion>> filtroNivel) {
         java.util.function.UnaryOperator<List<Operacion>> filtro =
-                lista -> filtroNivel.apply(sinProductosAjenos(ticket, objetivo, lista));
+                lista -> sinProductosAjenos(ticket, objetivo, filtroNivel.apply(lista));
         Tarjeta tarjeta = ticket.getTarjeta();
         String numTarjetaCompleto = tarjeta != null ? tarjeta.getNumeroTarjeta() : null;
         if (numTarjetaCompleto != null && !numTarjetaCompleto.isBlank()) {

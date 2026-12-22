@@ -283,6 +283,28 @@ class CotejoCasosIT {
     }
 
     @Test
+    @DisplayName("un cargo anulado de otro producto con el importe del ticket no cuenta: casa con el cargo bueno y, sin él, con ninguno")
+    void cargoAnuladoDeOtroProducto_noEsCandidato() throws Exception {
+        LocalDateTime f = LocalDateTime.of(2033, 12, 20, 9, 0);
+        String numero = numeroNuevo();
+        Tarjeta tarjeta = tarjeta(numero);
+        Ticket conRefactura = repostaje(f, "50.00", null, tarjeta, "Diesel");
+        Ticket soloAnulado = repostaje(f.plusDays(2), "60.00", null, tarjeta, "Diesel");
+        Operacion[] ops = {op(f.plusMinutes(1), "50.00", null, "30.00"), op(f.plusMinutes(2), "-50.00", null, "-30.00"),
+                op(f.plusMinutes(3), "50.00", null, "28.00"),
+                op(f.plusDays(2).plusMinutes(1), "60.00", null, "36.00"), op(f.plusDays(2).plusMinutes(2), "-60.00", null, "-36.00")};
+        for (int i : new int[] {0, 1, 3, 4}) {
+            ops[i].setConceptoUnificado("GASOLINA");
+        }
+
+        List<Operacion> cargos = operacionesPorHora(importar(numero, ops));
+
+        assertThat(recargar(conRefactura).getEstadoCotejo()).isEqualTo("COTEJADO");
+        assertThat(recargar(conRefactura).getOperacionCotejada().getId()).isEqualTo(cargos.get(2).getId());
+        assertThat(recargar(soloAnulado).getOperacionCotejada()).isNull();
+    }
+
+    @Test
     @DisplayName("a otra hora no se propone nada si los litros cuadran pero el importe no")
     void otraHoraConOtroImporte_noSePropone() throws Exception {
         LocalDateTime f = LocalDateTime.of(2033, 12, 11, 7, 0);
